@@ -462,7 +462,7 @@ export default function AdminPesananPage() {
               </div>
 
               <div className="flex flex-wrap gap-2 pt-2">
-                {selectedOrder.payment_status !== "paid" && (
+                {selectedOrder.payment_status !== "paid" && selectedOrder.fulfillment_status !== "cancelled" && (
                   <button onClick={() => updateStatus(selectedOrder.order_no, 'payment_status', 'paid')} disabled={updatingStatus} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"><CheckCircle2 size={15} /> Tandai Lunas</button>
                 )}
                 {selectedOrder.fulfillment_status === "pending" && (!["qris", "kopocket"].includes(selectedOrder.payment_method) || selectedOrder.payment_status === "paid") && (
