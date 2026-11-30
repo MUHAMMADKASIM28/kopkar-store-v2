@@ -375,7 +375,7 @@ export default function AdminPesananPage() {
                           <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold uppercase ${getStatusColor(o.fulfillment_status)}`}>
                             {translateStatus(o.fulfillment_status, o.fulfillment_type)}
                           </span>
-                          {o.fulfillment_status === 'pending' && (
+                          {o.fulfillment_status === 'pending' && (!['qris', 'kopocket'].includes(o.payment_method) || o.payment_status === 'paid') && (
                             <button onClick={() => updateStatus(o.order_no, 'fulfillment_status', 'processing')} disabled={isBtnLoading} className="px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white text-[10px] font-bold transition-colors shadow-sm disabled:opacity-50">Proses</button>
                           )}
                           {o.fulfillment_status === 'processing' && (
@@ -465,7 +465,7 @@ export default function AdminPesananPage() {
                 {selectedOrder.payment_status !== "paid" && (
                   <button onClick={() => updateStatus(selectedOrder.order_no, 'payment_status', 'paid')} disabled={updatingStatus} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50"><CheckCircle2 size={15} /> Tandai Lunas</button>
                 )}
-                {selectedOrder.fulfillment_status === "pending" && (
+                {selectedOrder.fulfillment_status === "pending" && (!["qris", "kopocket"].includes(selectedOrder.payment_method) || selectedOrder.payment_status === "paid") && (
                   <button onClick={() => updateStatus(selectedOrder.order_no, 'fulfillment_status', 'processing')} disabled={updatingStatus} className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold disabled:opacity-50"><Clock size={15} /> Proses Pesanan</button>
                 )}
                 {selectedOrder.fulfillment_status === "processing" && (
