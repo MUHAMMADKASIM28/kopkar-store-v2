@@ -53,7 +53,7 @@ export async function clearCartAction(_untrustedMemberId: string) {
       member_id: session.memberId,
       cart_json: [],
       updated_at: new Date().toISOString()
-    }, { onConflict: 'member_id' })
+    })
 
   if (error) return { error: 'Gagal mengosongkan keranjang' }
   return { success: true }
