@@ -63,13 +63,21 @@ export async function uploadPaymentProof(
   const supabase = createAdminClient()
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('order_no, payment_status')
+    .select('order_no, payment_method, payment_status, fulfillment_status')
     .eq('order_no', orderNo)
     .eq('member_id', session.memberId)
     .maybeSingle()
 
   if (orderError || !order) return { error: 'Pesanan tidak ditemukan.' }
-  if (order.payment_status === 'paid') return { error: 'Pesanan ini sudah lunas.' }
+  if (!['qris', 'kopocket'].includes(order.payment_method)) {
+    return { error: 'Bukti pembayaran hanya berlaku untuk QRIS dan Kopocket.' }
+  }
+  if (order.fulfillment_status !== 'pending') {
+    return { error: 'Pesanan sudah diproses dan tidak dapat mengubah bukti pembayaran.' }
+  }
+  if (!['unpaid', 'rejected'].includes(order.payment_status)) {
+    return { error: order.payment_status === 'paid' ? 'Pesanan ini sudah lunas.' : 'Bukti pembayaran sedang menunggu verifikasi.' }
+  }
 
   // Periksa signature file agar ekstensi/MIME palsu tidak langsung diterima.
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
@@ -110,6 +118,8 @@ export async function uploadPaymentProof(
     })
     .eq('order_no', orderNo)
     .eq('member_id', session.memberId)
+    .eq('payment_status', order.payment_status)
+    .eq('fulfillment_status', 'pending')
 
   if (dbErr) {
     await supabase.storage.from('payment-proofs').remove([fileName])
