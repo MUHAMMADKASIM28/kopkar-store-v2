@@ -110,7 +110,7 @@ export async function uploadPaymentProof(
     return { error: 'Gagal menyiapkan bukti pembayaran.' }
   }
 
-  const { error: dbErr } = await supabase
+  const { data: dbData, error: dbErr } = await supabase
     .from('orders')
     .update({
       payment_proof_url: signedData.signedUrl,
@@ -120,10 +120,12 @@ export async function uploadPaymentProof(
     .eq('member_id', session.memberId)
     .eq('payment_status', order.payment_status)
     .eq('fulfillment_status', 'pending')
+    .select('order_no')
+    .maybeSingle()
 
-  if (dbErr) {
+  if (dbErr || !dbData) {
     await supabase.storage.from('payment-proofs').remove([fileName])
-    return { error: 'Gagal menyimpan bukti pembayaran.' }
+    return { error: 'Status pesanan berubah. Muat ulang halaman lalu coba kembali.' }
   }
 
   return { success: true }
