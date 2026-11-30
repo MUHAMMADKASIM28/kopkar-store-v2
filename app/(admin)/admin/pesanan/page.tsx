@@ -157,7 +157,7 @@ export default function AdminPesananPage() {
     setUpdatingStatus(true);
     try {
       const payload: any = { fulfillment_status: "completed", updated_at: new Date() };
-      if (paymentMethod === "tunai" && paymentStatus !== "paid") {
+      if (paymentStatus !== "paid") {
         payload.payment_status = "paid";
       }
 
@@ -360,8 +360,8 @@ export default function AdminPesananPage() {
                       <td className="p-4 text-xs font-bold text-gray-700 uppercase">{o.payment_method || "-"}</td>
                       <td className="p-4">
                         <div className="flex items-center gap-2">
-                          <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold ${o.payment_status === 'paid' || o.payment_method === 'kredit' ? 'bg-green-100 text-green-700' : o.payment_status === 'pending_verification' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
-                            {o.payment_method === 'kredit' ? 'POTONG GAJI' : (o.payment_status === 'paid' ? 'LUNAS' : o.payment_status === 'pending_verification' ? 'VERIFIKASI' : 'BELUM BAYAR')}
+                          <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold ${o.payment_status === 'paid' ? 'bg-green-100 text-green-700' : o.payment_status === 'pending_verification' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
+                            {o.payment_method === 'kredit' ? (o.payment_status === 'paid' ? 'KREDIT • LUNAS' : 'KREDIT • BELUM LUNAS') : (o.payment_status === 'paid' ? 'LUNAS' : o.payment_status === 'pending_verification' ? 'VERIFIKASI' : 'BELUM BAYAR')}
                           </span>
                           {o.payment_status === 'pending_verification' && (
                             <button onClick={() => setVerifyOrder(o)} className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-sm active:scale-95">Cek Bukti</button>
@@ -507,7 +507,7 @@ export default function AdminPesananPage() {
               )}
             </div>
             <div className="p-5 border-t border-gray-100 flex flex-col sm:flex-row gap-3 shrink-0 bg-white">
-              <button onClick={() => updateStatus(verifyOrder.order_no, 'payment_status', 'unpaid')} disabled={updatingStatus} className="flex-1 bg-red-100 text-red-700 border border-red-200 font-bold py-3 rounded-xl hover:bg-red-200 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"><XCircle size={18} /> Tolak Bukti</button>
+              <button onClick={() => updateStatus(verifyOrder.order_no, 'payment_status', 'rejected')} disabled={updatingStatus} className="flex-1 bg-red-100 text-red-700 border border-red-200 font-bold py-3 rounded-xl hover:bg-red-200 transition-colors flex items-center justify-center gap-2 disabled:opacity-50"><XCircle size={18} /> Tolak Bukti</button>
               <button onClick={() => updateStatus(verifyOrder.order_no, 'payment_status', 'paid')} disabled={updatingStatus} className="flex-1 bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 rounded-xl transition-colors flex items-center justify-center gap-2 shadow-md disabled:opacity-50"><CheckCircle2 size={18} /> Verifikasi Lunas</button>
             </div>
           </div>
