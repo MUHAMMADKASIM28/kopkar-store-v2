@@ -82,14 +82,16 @@ function PesananContent() {
     const matchSearch = !q || String(o.order_no || "").toLowerCase().includes(q) || items.some((item: any) => String(item.product_name || "").toLowerCase().includes(q));
 
     if (activeFilter === "Semua") return matchSearch;
-    if (activeFilter === "Menunggu Bayar") return (o.payment_status === "unpaid" || o.payment_status === "pending_verification") && matchSearch;
+    if (activeFilter === "Menunggu Bayar") return o.fulfillment_status !== "cancelled" && (o.payment_status === "unpaid" || o.payment_status === "pending_verification") && matchSearch;
     if (activeFilter === "Diproses") return (o.fulfillment_status === "pending" || o.fulfillment_status === "processing") && matchSearch;
     if (activeFilter === "Dikirim") return (o.fulfillment_status === "shipped" || o.fulfillment_status === "delivery") && matchSearch;
     if (activeFilter === "Selesai") return o.fulfillment_status === "completed" && matchSearch;
+    if (activeFilter === "Dibatalkan") return o.fulfillment_status === "cancelled" && matchSearch;
     return matchSearch;
   });
 
   const getMainStatusLabel = (order: any) => {
+    if (order.fulfillment_status === "cancelled") return "Dibatalkan";
     if (order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket")) return "Menunggu Pembayaran";
     if (order.payment_status === "pending_verification") return "Verifikasi Pembayaran";
     if (order.fulfillment_status === "cancelled") return "Dibatalkan";
@@ -104,6 +106,7 @@ function PesananContent() {
   };
 
   const getMainStatusStyle = (order: any) => {
+    if (order.fulfillment_status === "cancelled") return "bg-gray-200 text-gray-700";
     if (order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket")) return "bg-red-100 text-red-700";
     if (order.payment_status === "pending_verification") return "bg-blue-100 text-blue-700";
     if (order.fulfillment_status === "cancelled") return "bg-gray-200 text-gray-700";
@@ -131,7 +134,7 @@ function PesananContent() {
         </div>
 
         <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-t border-gray-100 pt-4">
-          {["Semua", "Menunggu Bayar", "Diproses", "Dikirim", "Selesai"].map((filter) => (
+          {["Semua", "Menunggu Bayar", "Diproses", "Dikirim", "Selesai", "Dibatalkan"].map((filter) => (
             <button key={filter} type="button" onClick={() => setActiveFilter(filter)} className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${activeFilter === filter ? "bg-[#0d631b] text-white shadow-md" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}>
               {filter}
             </button>
@@ -185,8 +188,8 @@ function PesananContent() {
                   <div className="text-left md:text-right w-full md:w-auto mt-2 md:mt-0 pt-4 md:pt-0 border-t md:border-t-0 border-gray-100 shrink-0 md:min-w-[150px]">
                     <p className="text-xs text-gray-500">Total Tagihan</p>
                     <p className="text-lg font-bold text-green-700 leading-tight">Rp {Number(order.total || 0).toLocaleString("id-ID")}</p>
-                    <p className={`text-[11px] font-bold mt-1 ${order.payment_status === "paid" ? "text-green-600" : "text-red-500"}`}>
-                      {order.payment_method === "kredit" ? (order.payment_status === "paid" ? "KREDIT • LUNAS" : "KREDIT • BELUM LUNAS") : order.payment_status === "paid" ? "LUNAS" : "BELUM BAYAR"}
+                    <p className={`text-[11px] font-bold mt-1 ${order.fulfillment_status === "cancelled" ? "text-gray-500" : order.payment_status === "paid" ? "text-green-600" : "text-red-500"}`}>
+                      {order.fulfillment_status === "cancelled" ? "DIBATALKAN" : order.payment_method === "kredit" ? (order.payment_status === "paid" ? "KREDIT • LUNAS" : "KREDIT • BELUM LUNAS") : order.payment_status === "paid" ? "LUNAS" : "BELUM BAYAR"}
                     </p>
                   </div>
                 </div>
@@ -222,7 +225,9 @@ function PesananContent() {
                   <p className="text-gray-500 text-xs mb-1">Nomor Pesanan</p>
                   <p className="font-mono font-bold text-lg text-gray-800">{selectedOrderDetail.order_no}</p>
                 </div>
-                {selectedOrderDetail.payment_status === "paid" ? (
+                {selectedOrderDetail.fulfillment_status === "cancelled" ? (
+                  <div className="border-2 border-gray-500 text-gray-600 font-black text-xl px-4 py-1.5 rounded-lg uppercase tracking-widest transform -rotate-12 opacity-80 bg-white shadow-sm">Dibatalkan</div>
+                ) : selectedOrderDetail.payment_status === "paid" ? (
                   <div className="border-2 border-green-600 text-green-600 font-black text-xl px-4 py-1.5 rounded-lg uppercase tracking-widest transform -rotate-12 opacity-80 bg-white shadow-sm">Lunas</div>
                 ) : (
                   <div className="border-2 border-red-500 text-red-500 font-black text-xl px-4 py-1.5 rounded-lg uppercase tracking-widest transform -rotate-12 opacity-80 bg-white shadow-sm">Belum Bayar</div>
