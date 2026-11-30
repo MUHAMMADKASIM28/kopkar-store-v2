@@ -166,21 +166,24 @@ BEGIN
       IF v_order.fulfillment_status <> 'pending' THEN
         RAISE EXCEPTION 'Pesanan tidak berada pada status menunggu';
       END IF;
-      IF v_order.payment_method IN ('qris', 'kopocket') AND v_next_payment <> 'paid' THEN
-        RAISE EXCEPTION 'QRIS/Kopocket harus diverifikasi lunas sebelum diproses';
+      IF v_order.payment_method IN ('qris', 'kopocket') AND v_order.payment_status <> 'paid' THEN
+        RAISE EXCEPTION 'QRIS/Kopocket harus diverifikasi lunas terlebih dahulu sebelum diproses';
       END IF;
     ELSIF p_fulfillment_status = 'shipped' THEN
       IF v_order.fulfillment_status <> 'processing' THEN
         RAISE EXCEPTION 'Pesanan harus diproses sebelum dikirim';
       END IF;
-      IF v_order.payment_method IN ('qris', 'kopocket') AND v_next_payment <> 'paid' THEN
-        RAISE EXCEPTION 'QRIS/Kopocket harus diverifikasi lunas sebelum dikirim';
+      IF v_order.payment_method IN ('qris', 'kopocket') AND v_order.payment_status <> 'paid' THEN
+        RAISE EXCEPTION 'QRIS/Kopocket harus diverifikasi lunas terlebih dahulu sebelum dikirim';
       END IF;
     ELSIF p_fulfillment_status = 'completed' THEN
       IF v_order.fulfillment_status <> 'shipped' THEN
         RAISE EXCEPTION 'Pesanan harus dikirim atau siap diambil sebelum diselesaikan';
       END IF;
-      -- Completion means the payment has been received, including COD and credit.
+      IF v_order.payment_method IN ('qris', 'kopocket') AND v_order.payment_status <> 'paid' THEN
+        RAISE EXCEPTION 'QRIS/Kopocket harus diverifikasi lunas sebelum pesanan diselesaikan';
+      END IF;
+      -- Completion means COD/credit payment has been received.
       v_next_payment := 'paid';
     ELSIF p_fulfillment_status = 'cancelled' THEN
       IF v_order.fulfillment_status NOT IN ('pending', 'processing') THEN
