@@ -136,6 +136,9 @@ BEGIN
   v_next_fulfillment := coalesce(p_fulfillment_status, v_order.fulfillment_status);
 
   IF p_payment_status IS NOT NULL THEN
+    IF v_order.fulfillment_status = 'cancelled' THEN
+      RAISE EXCEPTION 'Status pembayaran pesanan yang dibatalkan tidak dapat diubah';
+    END IF;
     IF p_payment_status NOT IN ('paid', 'rejected') THEN
       RAISE EXCEPTION 'Perubahan status pembayaran tidak diizinkan';
     END IF;
