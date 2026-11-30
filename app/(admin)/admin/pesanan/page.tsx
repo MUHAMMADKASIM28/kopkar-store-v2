@@ -6,7 +6,6 @@ import {
   Search,
   RefreshCw,
   Download,
-  Eye,
   X,
   ShoppingBag,
   CheckCircle2,
@@ -333,12 +332,11 @@ export default function AdminPesananPage() {
                 <th className="p-4 font-bold">Metode Bayar</th>
                 <th className="p-4 font-bold">Status Bayar</th>
                 <th className="p-4 font-bold">Status Pesanan</th>
-                <th className="p-4 font-bold text-center">Aksi Cepat</th>
               </tr>
             </thead>
             <tbody>
               {filteredOrders.length === 0 ? (
-                <tr><td colSpan={8} className="p-10 text-center text-gray-500 text-sm">Tidak ada data pesanan yang sesuai filter.</td></tr>
+                <tr><td colSpan={7} className="p-10 text-center text-gray-500 text-sm">Tidak ada data pesanan yang sesuai filter.</td></tr>
               ) : (
                 filteredOrders.map((o) => {
                   const store = isStoreOrder(o);
@@ -387,9 +385,6 @@ export default function AdminPesananPage() {
                             <button onClick={() => handleCompleteOrder(o.order_no, o.payment_method, o.payment_status)} disabled={isBtnLoading} className="px-2.5 py-1 rounded-lg bg-green-700 hover:bg-green-800 text-white text-[10px] font-bold transition-colors shadow-sm disabled:opacity-50">Selesai</button>
                           )}
                         </div>
-                      </td>
-                      <td className="p-4 text-center">
-                        <button onClick={() => openOrderDetail(o)} className="p-2 text-gray-600 hover:text-[#0d631b] hover:bg-green-50 rounded-xl transition-colors"><Eye size={17} /></button>
                       </td>
                     </tr>
                   );
