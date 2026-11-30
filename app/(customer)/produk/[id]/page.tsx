@@ -9,63 +9,7 @@ import { ChevronLeft, Minus, Plus, ShoppingCart, Zap, Flame } from "lucide-react
 import { createClient } from "@/lib/supabase/client";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
-
-function matchesDiscountTarget(productId: string, productIdsRaw: unknown): boolean {
-  if (!productIdsRaw) return true;
-  if (Array.isArray(productIdsRaw)) {
-    const list = productIdsRaw.map((x) => String(x).trim()).filter(Boolean);
-    return list.length === 0 || list.includes("ALL") || list.includes(String(productId));
-  }
-  const str = String(productIdsRaw).trim();
-  if (!str || str.toUpperCase() === "ALL") return true;
-  const list = str
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return list.includes(String(productId));
-}
-
-function computeProductWithDiscount(product: any, discounts: any[]) {
-  const originalPrice = Number(product.price) || 0;
-  let finalPrice = originalPrice;
-  let discountName: string | null = null;
-
-  const todayStr = new Date().toISOString().split("T")[0];
-  const activeDiscounts = (discounts || []).filter((d) => {
-    if (!d.is_active) return false;
-    if (d.start_date && todayStr < String(d.start_date).slice(0, 10)) return false;
-    if (d.end_date && todayStr > String(d.end_date).slice(0, 10)) return false;
-    return true;
-  });
-
-  const matched = activeDiscounts.find((d) =>
-    matchesDiscountTarget(String(product.id), d.product_ids)
-  );
-
-  if (matched) {
-    const val = Number(matched.value) || 0;
-    if (matched.type === "percent") {
-      finalPrice = Math.max(
-        0,
-        Math.round(originalPrice - (originalPrice * val) / 100)
-      );
-    } else if (matched.type === "fixed") {
-      finalPrice = Math.max(0, originalPrice - val);
-    }
-    if (finalPrice < originalPrice) {
-      discountName = matched.name || "DISKON";
-    } else {
-      finalPrice = originalPrice;
-    }
-  }
-
-  return {
-    ...product,
-    price: originalPrice,
-    discount_price: finalPrice,
-    discount_name: discountName,
-  };
-}
+import { applyDiscountToProduct } from "@/lib/discounts";
 
 function DetailProdukContent() {
   const params = useParams();
@@ -108,7 +52,9 @@ function DetailProdukContent() {
         const { data: discData, error: discErr } = await supabase
           .from("discounts")
           .select("*")
-          .eq("is_active", true);
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false });
         if (!discErr && Array.isArray(discData)) {
           discList = discData;
         }
@@ -116,7 +62,7 @@ function DetailProdukContent() {
         discList = [];
       }
 
-      const enriched = computeProductWithDiscount(prodData, discList);
+      const enriched = applyDiscountToProduct(prodData, discList);
       setProduct(enriched);
       setQty(Number(enriched.stock) > 0 ? 1 : 0);
     } catch (err: any) {
