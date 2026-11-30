@@ -94,7 +94,6 @@ function PesananContent() {
     if (order.fulfillment_status === "cancelled") return "Dibatalkan";
     if (order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket")) return "Menunggu Pembayaran";
     if (order.payment_status === "pending_verification") return "Verifikasi Pembayaran";
-    if (order.fulfillment_status === "cancelled") return "Dibatalkan";
     
     switch (order.fulfillment_status) {
       case "pending": return "Menunggu Diproses";
@@ -109,7 +108,6 @@ function PesananContent() {
     if (order.fulfillment_status === "cancelled") return "bg-gray-200 text-gray-700";
     if (order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket")) return "bg-red-100 text-red-700";
     if (order.payment_status === "pending_verification") return "bg-blue-100 text-blue-700";
-    if (order.fulfillment_status === "cancelled") return "bg-gray-200 text-gray-700";
     
     switch (order.fulfillment_status) {
       case "pending": return "bg-orange-100 text-orange-700";
@@ -200,7 +198,7 @@ function PesananContent() {
                     {isPending && order.payment_status === "unpaid" && (
                       <button type="button" onClick={() => setOrderToCancel(order)} className="px-4 py-2 rounded-lg text-xs font-bold text-red-600 bg-white border border-red-200 hover:bg-red-50 transition-colors">Batalkan</button>
                     )}
-                    {order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket") && (
+                    {order.fulfillment_status !== "cancelled" && order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket") && (
                       <Link href={`/pembayaran/${order.order_no}`} className="px-4 py-2 rounded-lg text-xs font-bold bg-green-700 text-white shadow-sm hover:bg-green-800 transition-colors flex items-center gap-1">Bayar Sekarang</Link>
                     )}
                   </div>
