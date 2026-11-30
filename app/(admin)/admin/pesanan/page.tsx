@@ -127,12 +127,13 @@ export default function AdminPesananPage() {
     if (updatingStatus) return;
     setUpdatingStatus(true);
     try {
-      const { error } = await supabase
-        .from("orders")
-        .update({ [field]: status, updated_at: new Date() })
-        .eq("order_no", orderNo);
+      const rpcArgs = field === "payment_status"
+        ? { p_order_no: orderNo, p_fulfillment_status: null, p_payment_status: status }
+        : { p_order_no: orderNo, p_fulfillment_status: status, p_payment_status: null };
+      const { data, error } = await supabase.rpc("admin_update_order", rpcArgs);
 
       if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Perubahan status ditolak");
 
       showToast("Status berhasil diperbarui", "success");
       
@@ -156,18 +157,19 @@ export default function AdminPesananPage() {
     if (updatingStatus) return;
     setUpdatingStatus(true);
     try {
-      const payload: any = { fulfillment_status: "completed", updated_at: new Date() };
-      if (paymentStatus !== "paid") {
-        payload.payment_status = "paid";
-      }
-
-      const { error } = await supabase
-        .from("orders")
-        .update(payload)
-        .eq("order_no", orderNo);
+      const { data, error } = await supabase.rpc("admin_update_order", {
+        p_order_no: orderNo,
+        p_fulfillment_status: "completed",
+        p_payment_status: paymentStatus === "paid" ? null : "paid",
+      });
 
       if (error) throw error;
+      if (!data?.success) throw new Error(data?.error || "Pesanan tidak dapat diselesaikan");
 
+      const payload = {
+        fulfillment_status: data.fulfillment_status,
+        payment_status: data.payment_status,
+      };
       showToast("Pesanan diselesaikan!", "success");
       setOrders(prev => prev.map(o => o.order_no === orderNo ? { ...o, ...payload } : o));
       if (selectedOrder && selectedOrder.order_no === orderNo) {
