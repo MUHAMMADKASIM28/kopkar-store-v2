@@ -29,7 +29,7 @@ export async function processCheckout(
 
   const normalizedItems: CheckoutItem[] = []
   for (const item of items) {
-    const id = typeof item?.id === 'string' ? item.id : ''
+    const id = typeof item?.id === 'string' ? item.id.trim() : ''
     const qty = Number(item?.qty)
     if (!id || !Number.isSafeInteger(qty) || qty < 1 || qty > 1000) {
       return { error: 'Jumlah atau produk pada keranjang tidak valid.' }
@@ -46,13 +46,17 @@ export async function processCheckout(
     return { error: 'Alamat pengiriman wajib diisi.' }
   }
 
-  const paymentMethod = formData.payment === 'cash'
-    ? 'tunai'
-    : formData.payment === 'credit'
-      ? 'kopocket'
-      : formData.payment
+  const paymentAliases: Record<string, string> = {
+    cash: 'tunai',
+    tunai: 'tunai',
+    credit: 'kredit',
+    kredit: 'kredit',
+    qris: 'qris',
+    kopocket: 'kopocket',
+  }
+  const paymentMethod = paymentAliases[String(formData.payment || '').toLowerCase()]
 
-  if (typeof paymentMethod !== 'string' || !paymentMethod.trim()) {
+  if (!paymentMethod) {
     return { error: 'Metode pembayaran tidak valid.' }
   }
 
