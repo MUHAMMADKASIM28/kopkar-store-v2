@@ -29,7 +29,7 @@ export async function getCurrentUser() {
     const adminClient = createAdminClient()
     const { data: session } = await adminClient
       .from('sessions')
-      .select('member_id, expires_at, members(id, nama, no_anggota, unit_kerja)')
+      .select('member_id, expires_at, members(id, nama, no_anggota, unit_kerja, bulan_tahun_masuk)')
       .eq('token', token)
       .single()
 
@@ -44,6 +44,7 @@ export async function getCurrentUser() {
           name: member.nama, 
           no_anggota: member.no_anggota,
           unit_kerja: member.unit_kerja,
+          bulan_tahun_masuk: member.bulan_tahun_masuk,
           role: 'customer',
           type: 'customer' 
         }

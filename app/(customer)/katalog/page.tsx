@@ -18,21 +18,38 @@ export default function KatalogPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Semua");
 
+  
   const fetchCatalog = useCallback(async () => {
     setLoading(true);
+
+    const timeout = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error("Koneksi katalog terlalu lama. Silakan coba lagi.")), 15000);
+    });
+
     try {
-      const [{ data: prodData, error: prodErr }, { data: discData }] =
-        await Promise.all([
-          supabase
-            .from("products")
-            .select("*")
-            .eq("is_active", true)
-            .order("name", { ascending: true }),
-          supabase.from("discounts").select("*").eq("is_active", true).order("created_at", { ascending: false }).order("id", { ascending: false }),
-        ]);
+      const request = Promise.all([
+        supabase
+          .from("products")
+          .select("*")
+          .eq("is_active", true)
+          .order("name", { ascending: true }),
+        supabase
+          .from("discounts")
+          .select("*")
+          .eq("is_active", true)
+          .order("created_at", { ascending: false })
+          .order("id", { ascending: false }),
+      ]);
+
+      const [{ data: prodData, error: prodErr }, { data: discData, error: discErr }] =
+        await Promise.race([request, timeout]);
 
       if (prodErr) throw prodErr;
-      setProducts(applyDiscountsToProducts(prodData || [], discData || []));
+      if (discErr) throw discErr;
+
+      setProducts(
+        applyDiscountsToProducts(prodData || [], discData || [])
+      );
     } catch (err) {
       console.error("Gagal memuat katalog produk:", err);
       setProducts([]);
@@ -40,6 +57,7 @@ export default function KatalogPage() {
       setLoading(false);
     }
   }, [supabase]);
+
 
   useEffect(() => {
     fetchCatalog();

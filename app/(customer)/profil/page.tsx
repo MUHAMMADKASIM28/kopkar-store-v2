@@ -188,7 +188,9 @@ function ProfilContent() {
                       </div>
                       <div>
                         <p className="text-xs font-bold text-gray-500 mb-0.5">Tahun Masuk</p>
-                        <p className="font-bold text-gray-800 text-lg">-</p>
+                        <p className="font-bold text-gray-800 text-lg">
+                          {user.bulan_tahun_masuk || "-"}
+                        </p>
                       </div>
                     </div>
 

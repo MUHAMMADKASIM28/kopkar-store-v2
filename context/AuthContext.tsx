@@ -18,6 +18,7 @@ export type User = {
   email?: string;
   no_anggota?: string;
   unit_kerja?: string;
+  bulan_tahun_masuk?: string;
 } | null;
 
 const AuthContext = createContext<{

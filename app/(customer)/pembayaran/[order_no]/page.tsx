@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import { UploadCloud, CheckCircle2, ChevronLeft } from "lucide-react";
@@ -10,6 +10,7 @@ import { getOrderByNo, uploadPaymentProof } from "@/app/actions/order";
 
 function PembayaranContent() {
   const params = useParams();
+   const router = useRouter();
   const { user } = useAuth(); 
   const { showToast } = useToast();
 
@@ -59,7 +60,7 @@ function PembayaranContent() {
 
       showToast("Bukti pembayaran berhasil diunggah!", "success");
       setProofFile(null);
-      await fetchOrder();
+      router.push("/pesanan");
     } catch (err: any) {
       showToast(err?.message || "Gagal upload", "error");
     } finally {
