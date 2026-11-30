@@ -361,7 +361,7 @@ export default function AdminPesananPage() {
                       <td className="p-4">
                         <div className="flex items-center gap-2">
                           <span className={`inline-block px-2.5 py-1 rounded-lg text-[10px] font-bold ${o.payment_status === 'paid' ? 'bg-green-100 text-green-700' : o.payment_status === 'pending_verification' ? 'bg-blue-100 text-blue-700' : 'bg-red-100 text-red-700'}`}>
-                            {o.payment_method === 'kredit' ? (o.payment_status === 'paid' ? 'KREDIT • LUNAS' : 'KREDIT • BELUM LUNAS') : (o.payment_status === 'paid' ? 'LUNAS' : o.payment_status === 'pending_verification' ? 'VERIFIKASI' : 'BELUM BAYAR')}
+                            {o.payment_method === 'kredit' ? (o.payment_status === 'paid' ? 'POTONG GAJI' : 'POTONG GAJI') : (o.payment_status === 'paid' ? 'LUNAS' : o.payment_status === 'pending_verification' ? 'VERIFIKASI' : 'BELUM BAYAR')}
                           </span>
                           {o.payment_status === 'pending_verification' && (
                             <button onClick={() => setVerifyOrder(o)} className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold shadow-sm active:scale-95">Cek Bukti</button>

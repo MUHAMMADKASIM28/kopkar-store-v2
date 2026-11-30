@@ -187,7 +187,13 @@ function PesananContent() {
                     <p className="text-xs text-gray-500">Total Tagihan</p>
                     <p className="text-lg font-bold text-green-700 leading-tight">Rp {Number(order.total || 0).toLocaleString("id-ID")}</p>
                     <p className={`text-[11px] font-bold mt-1 ${order.fulfillment_status === "cancelled" ? "text-gray-500" : order.payment_status === "paid" ? "text-green-600" : "text-red-500"}`}>
-                      {order.fulfillment_status === "cancelled" ? "DIBATALKAN" : order.payment_method === "kredit" ? (order.payment_status === "paid" ? "KREDIT • LUNAS" : "KREDIT • BELUM LUNAS") : order.payment_status === "paid" ? "LUNAS" : "BELUM BAYAR"}
+                      {order.fulfillment_status === "cancelled"
+                        ? "DIBATALKAN"
+                        : order.payment_method === "kredit"
+                          ? "POTONG GAJI"
+                          : order.payment_status === "paid"
+                            ? "LUNAS"
+                            : "BELUM BAYAR"}
                     </p>
                   </div>
                 </div>
