@@ -147,8 +147,8 @@ BEGIN
       INTO v_discount_id, v_discount_name, v_discount_type, v_discount_value
       FROM public.discounts AS d
      WHERE d.is_active = true
-       AND (d.start_date IS NULL OR d.start_date <= CURRENT_DATE)
-       AND (d.end_date IS NULL OR d.end_date >= CURRENT_DATE)
+       AND (d.start_date IS NULL OR d.start_date <= (now() AT TIME ZONE 'Asia/Makassar')::date)
+       AND (d.end_date IS NULL OR d.end_date >= (now() AT TIME ZONE 'Asia/Makassar')::date)
        AND (
          d.scope = 'all'
          OR (
