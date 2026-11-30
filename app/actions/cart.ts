@@ -32,7 +32,7 @@ export async function saveCartAction(_untrustedMemberId: string, cartItems: unkn
       member_id: session.memberId,
       cart_json: cartItems,
       updated_at: new Date().toISOString()
-    }, { onConflict: 'member_id' })
+    })
 
   if (error) {
     console.error('Gagal simpan cart:', error)
