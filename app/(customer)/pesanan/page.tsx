@@ -185,8 +185,8 @@ function PesananContent() {
                   <div className="text-left md:text-right w-full md:w-auto mt-2 md:mt-0 pt-4 md:pt-0 border-t md:border-t-0 border-gray-100 shrink-0 md:min-w-[150px]">
                     <p className="text-xs text-gray-500">Total Tagihan</p>
                     <p className="text-lg font-bold text-green-700 leading-tight">Rp {Number(order.total || 0).toLocaleString("id-ID")}</p>
-                    <p className={`text-[11px] font-bold mt-1 ${order.payment_status === "paid" || order.payment_method === "kredit" ? "text-green-600" : "text-red-500"}`}>
-                      {order.payment_method === "kredit" ? "POTONG GAJI" : order.payment_status === "paid" ? "LUNAS" : "BELUM BAYAR"}
+                    <p className={`text-[11px] font-bold mt-1 ${order.payment_status === "paid" ? "text-green-600" : "text-red-500"}`}>
+                      {order.payment_method === "kredit" ? (order.payment_status === "paid" ? "KREDIT • LUNAS" : "KREDIT • BELUM LUNAS") : order.payment_status === "paid" ? "LUNAS" : "BELUM BAYAR"}
                     </p>
                   </div>
                 </div>
@@ -222,7 +222,7 @@ function PesananContent() {
                   <p className="text-gray-500 text-xs mb-1">Nomor Pesanan</p>
                   <p className="font-mono font-bold text-lg text-gray-800">{selectedOrderDetail.order_no}</p>
                 </div>
-                {selectedOrderDetail.payment_status === "paid" || selectedOrderDetail.payment_method === "kredit" ? (
+                {selectedOrderDetail.payment_status === "paid" ? (
                   <div className="border-2 border-green-600 text-green-600 font-black text-xl px-4 py-1.5 rounded-lg uppercase tracking-widest transform -rotate-12 opacity-80 bg-white shadow-sm">Lunas</div>
                 ) : (
                   <div className="border-2 border-red-500 text-red-500 font-black text-xl px-4 py-1.5 rounded-lg uppercase tracking-widest transform -rotate-12 opacity-80 bg-white shadow-sm">Belum Bayar</div>
