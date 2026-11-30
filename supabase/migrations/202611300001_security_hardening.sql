@@ -78,7 +78,7 @@ BEGIN
     RAISE EXCEPTION 'Sesi anggota tidak valid';
   END IF;
 
-  IF p_fulfillment_type NOT IN ('delivery', 'pickup') THEN
+  IF p_fulfillment_type IS NULL OR p_fulfillment_type NOT IN ('delivery', 'pickup') THEN
     RAISE EXCEPTION 'Metode pengiriman tidak valid';
   END IF;
 
