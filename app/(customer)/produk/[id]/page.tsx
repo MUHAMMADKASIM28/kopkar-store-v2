@@ -159,8 +159,8 @@ function DetailProdukContent() {
       return;
     }
 
-    // PERBAIKAN: Kirim ID dan Qty lewat URL, bukan lewat sessionStorage
-    router.push(`/checkout?buy_now=${product.id}&qty=${qty}`);
+    setDirectBuy(product, qty);
+    router.push("/checkout");
   };
 
   if (loading) {
