@@ -1,12 +1,11 @@
 "use client";
-import { useEffect, useState, useMemo, Suspense } from "react";
+import { useEffect, useState, Suspense } from "react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Wallet, CreditCard, QrCode, Smartphone, MapPin, Plus } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
 import LoadingScreen from "@/components/LoadingScreen";
 import { processCheckout } from "@/app/actions/checkout";
 import { getAddresses } from "@/app/actions/address";
@@ -20,71 +19,13 @@ function getItemUnitPrice(item: any): number {
   return basePrice;
 }
 
-function matchesDiscountTarget(productId: string, productIdsRaw: unknown): boolean {
-  if (!productIdsRaw) return true;
-  if (Array.isArray(productIdsRaw)) {
-    const list = productIdsRaw.map((x) => String(x).trim()).filter(Boolean);
-    return list.length === 0 || list.includes("ALL") || list.includes(String(productId));
-  }
-  const str = String(productIdsRaw).trim();
-  if (!str || str.toUpperCase() === "ALL") return true;
-  const list = str.split(",").map((s) => s.trim()).filter(Boolean);
-  return list.includes(String(productId));
-}
-
-function computeProductWithDiscount(product: any, discounts: any[]) {
-  const originalPrice = Number(product.price) || 0;
-  let finalPrice = originalPrice;
-  let discountName: string | null = null;
-
-  const todayStr = new Date().toISOString().split("T")[0];
-  const activeDiscounts = (discounts || []).filter((d) => {
-    if (!d.is_active) return false;
-    if (d.start_date && todayStr < String(d.start_date).slice(0, 10)) return false;
-    if (d.end_date && todayStr > String(d.end_date).slice(0, 10)) return false;
-    return true;
-  });
-
-  const matched = activeDiscounts.find((d) =>
-    matchesDiscountTarget(String(product.id), d.product_ids)
-  );
-
-  if (matched) {
-    const val = Number(matched.value) || 0;
-    if (matched.type === "percent") {
-      finalPrice = Math.max(0, Math.round(originalPrice - (originalPrice * val) / 100));
-    } else if (matched.type === "fixed") {
-      finalPrice = Math.max(0, originalPrice - val);
-    }
-    if (finalPrice < originalPrice) {
-      discountName = matched.name || "DISKON";
-    } else {
-      finalPrice = originalPrice;
-    }
-  }
-
-  return {
-    ...product,
-    price: originalPrice,
-    discount_price: finalPrice,
-    discount_name: discountName,
-  };
-}
-
 function CheckoutContent() {
-  const searchParams = useSearchParams();
-  const buyNowId = searchParams.get("buy_now");
-  const buyNowQty = searchParams.get("qty");
-
-  const { cart, clearCart } = useCart();
+  const { cart, clearCart, directBuyItem, clearDirectBuy, isDirectBuyReady } = useCart();
   const { user, isLoading: isAuthLoading } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
 
   const [isMounted, setIsMounted] = useState(false);
-  const [directItem, setDirectItem] = useState<any>(null);
-  const [loadingDirect, setLoadingDirect] = useState(!!buyNowId);
 
   const [loading, setLoading] = useState(false);
   const [form, setForm] = useState<any>({
@@ -98,44 +39,11 @@ function CheckoutContent() {
   const [selectedAddressId, setSelectedAddressId] = useState<string>("");
   const [fetchingAddress, setFetchingAddress] = useState(true);
 
-  // --- 1. FETCH DIRECT BUY PRODUK ---
   useEffect(() => {
     setIsMounted(true);
-    
-    if (buyNowId) {
-      const fetchDirectProduct = async () => {
-        try {
-          const { data: prod, error: prodErr } = await supabase
-            .from("products")
-            .select("*")
-            .eq("id", buyNowId)
-            .single();
-          
-          if (prod && !prodErr) {
-            const { data: discs } = await supabase
-              .from("discounts")
-              .select("*")
-              .eq("is_active", true);
-            
-            const enriched = computeProductWithDiscount(prod, discs || []);
-            setDirectItem({
-              ...enriched,
-              qty: Number(buyNowQty) || 1
-            });
-          }
-        } catch (err) {
-          console.error("Gagal memuat produk direct buy:", err);
-        } finally {
-          setLoadingDirect(false);
-        }
-      };
-      fetchDirectProduct();
-    } else {
-      setLoadingDirect(false);
-    }
-  }, [buyNowId, buyNowQty, supabase]);
+  }, []);
 
-  const itemsToCheckout = directItem ? [directItem] : cart;
+  const itemsToCheckout = directBuyItem ? [directBuyItem] : cart;
 
   const total = itemsToCheckout.reduce(
     (sum, item) => sum + getItemUnitPrice(item) * (Number(item.qty) || 1),
@@ -215,7 +123,9 @@ function CheckoutContent() {
 
       showToast("Pesanan berhasil dibuat!", "success");
       
-      if (!directItem) {
+      if (directBuyItem) {
+        clearDirectBuy();
+      } else {
         await clearCart();
       }
 
@@ -231,7 +141,7 @@ function CheckoutContent() {
     }
   };
 
-  if (!isMounted || (isAuthLoading && !user) || loadingDirect) {
+  if (!isMounted || !isDirectBuyReady || (isAuthLoading && !user)) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center">
         <LoadingScreen />
