@@ -60,8 +60,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
   
   const saveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Ambil ID yang valid untuk database (harus member_id)
-  const dbMemberId = (user as any)?.member_id;
+  // Untuk customer, user.id adalah members.id yang dikembalikan getCurrentUser().
+  // Server Actions tetap memverifikasi ulang pemilik dari cookie customer_session.
+  const dbMemberId = user?.type === 'customer' ? user.id : undefined;
 
   // --- 1. LOAD DIRECT BUY ---
   useEffect(() => {
