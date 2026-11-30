@@ -236,15 +236,26 @@ function PesananContent() {
                       <div>
                         <p className="font-semibold">{it.product_name}</p>
                         <p className="text-xs text-gray-500">{it.qty} x Rp {Number(it.price || 0).toLocaleString("id-ID")}</p>
+                        {Number(it.discount_amount || 0) > 0 && (
+                          <p className="text-xs text-green-700">
+                            {it.discount_name || "Promo"} • Hemat Rp {Number(it.discount_amount).toLocaleString("id-ID")}
+                          </p>
+                        )}
                       </div>
-                      <span className="font-semibold">Rp {Number(it.subtotal ?? (Number(it.price) || 0) * (Number(it.qty) || 1)).toLocaleString("id-ID")}</span>
+                      <span className="font-semibold">Rp {Math.max(0, Number(it.subtotal ?? (Number(it.price) || 0) * (Number(it.qty) || 1)) - Number(it.discount_amount || 0)).toLocaleString("id-ID")}</span>
                     </li>
                   ))}
                 </ul>
               </div>
-              <div className="border-t border-gray-100 pt-3 flex justify-between items-center">
-                <span className="font-bold text-gray-800">Total Tagihan</span>
-                <span className="text-2xl font-bold text-green-700">Rp {Number(selectedOrderDetail.total || 0).toLocaleString("id-ID")}</span>
+              <div className="border-t border-gray-100 pt-3 space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>Rp {Number(selectedOrderDetail.subtotal || 0).toLocaleString("id-ID")}</span></div>
+                {Number(selectedOrderDetail.discount_amount || 0) > 0 && (
+                  <div className="flex justify-between text-green-700"><span>Diskon</span><span>- Rp {Number(selectedOrderDetail.discount_amount).toLocaleString("id-ID")}</span></div>
+                )}
+                <div className="flex justify-between items-center pt-2 border-t border-gray-100">
+                  <span className="font-bold text-gray-800">Total Tagihan</span>
+                  <span className="text-2xl font-bold text-green-700">Rp {Number(selectedOrderDetail.total || 0).toLocaleString("id-ID")}</span>
+                </div>
               </div>
             </div>
           </div>
