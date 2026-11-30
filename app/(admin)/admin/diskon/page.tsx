@@ -37,7 +37,6 @@ export default function AdminDiscounts() {
     name: "",
     type: "percent",
     value: 0,
-    min_purchase: 0,
     product_ids: ["ALL"],
     start_date: "",
     end_date: "",
@@ -115,16 +114,21 @@ export default function AdminDiscounts() {
 
     setIsSaving(true);
     try {
-      const finalProductIds = formData.product_ids.includes("ALL")
-        ? "ALL"
-        : formData.product_ids.join(",");
+      const appliesToAll = formData.product_ids.includes("ALL");
+      const selectedProductIds = appliesToAll
+        ? null
+        : formData.product_ids.map((id: string) => String(id).trim()).filter(Boolean);
+
+      if (!appliesToAll && (!selectedProductIds || selectedProductIds.length === 0)) {
+        return showToast("Pilih minimal satu produk atau Semua Produk", "error");
+      }
 
       const payload = {
         name: String(formData.name || "").trim(),
         type: formData.type === "fixed" ? "fixed" : "percent",
         value: numericValue,
-        min_purchase: Number(formData.min_purchase || 0),
-        product_ids: finalProductIds,
+        scope: appliesToAll ? "all" : "selected_products",
+        product_ids: selectedProductIds,
         start_date: formData.start_date || null,
         end_date: formData.end_date || null,
         is_active: Boolean(formData.is_active),
@@ -183,7 +187,6 @@ export default function AdminDiscounts() {
       name: d.name || "",
       type: d.type === "fixed" ? "fixed" : "percent",
       value: Number(d.value || 0),
-      min_purchase: Number(d.min_purchase || 0),
       product_ids: parseProductIds(d.product_ids),
       start_date: d.start_date ? String(d.start_date).slice(0, 10) : "",
       end_date: d.end_date ? String(d.end_date).slice(0, 10) : "",
@@ -198,8 +201,7 @@ export default function AdminDiscounts() {
       name: "",
       type: "percent",
       value: 0,
-      min_purchase: 0,
-      product_ids: ["ALL"],
+        product_ids: ["ALL"],
       start_date: "",
       end_date: "",
       is_active: true,
