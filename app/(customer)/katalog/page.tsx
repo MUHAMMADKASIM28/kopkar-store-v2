@@ -6,67 +6,9 @@ import { createClient } from "@/lib/supabase/client";
 import CustomSelect from "@/components/ui/CustomSelect";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
+import { applyDiscountsToProducts } from "@/lib/discounts";
 
 const CATEGORIES = ["Semua", "Beras", "Air Galon", "Air Botol", "Air Gelas", "Telur"];
-
-function matchesDiscountTarget(productId: string, productIdsRaw: unknown): boolean {
-  if (!productIdsRaw) return true;
-  if (Array.isArray(productIdsRaw)) {
-    const list = productIdsRaw.map((x) => String(x).trim()).filter(Boolean);
-    return list.length === 0 || list.includes("ALL") || list.includes(String(productId));
-  }
-  const str = String(productIdsRaw).trim();
-  if (!str || str.toUpperCase() === "ALL") return true;
-  const list = str
-    .split(",")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  return list.includes(String(productId));
-}
-
-function applyActiveDiscounts(products: any[], discounts: any[]) {
-  const todayStr = new Date().toISOString().split("T")[0];
-  const activeDiscounts = (discounts || []).filter((d) => {
-    if (!d.is_active) return false;
-    if (d.start_date && todayStr < String(d.start_date).slice(0, 10)) return false;
-    if (d.end_date && todayStr > String(d.end_date).slice(0, 10)) return false;
-    return true;
-  });
-
-  return (products || []).map((p) => {
-    const originalPrice = Number(p.price) || 0;
-    let finalPrice = originalPrice;
-    let discountName: string | null = null;
-
-    const matched = activeDiscounts.find((d) =>
-      matchesDiscountTarget(String(p.id), d.product_ids)
-    );
-
-    if (matched) {
-      const val = Number(matched.value) || 0;
-      if (matched.type === "percent") {
-        finalPrice = Math.max(
-          0,
-          Math.round(originalPrice - (originalPrice * val) / 100)
-        );
-      } else if (matched.type === "fixed") {
-        finalPrice = Math.max(0, originalPrice - val);
-      }
-      if (finalPrice < originalPrice) {
-        discountName = matched.name || "DISKON";
-      } else {
-        finalPrice = originalPrice;
-      }
-    }
-
-    return {
-      ...p,
-      price: originalPrice,
-      discount_price: finalPrice,
-      discount_name: discountName,
-    };
-  });
-}
 
 export default function KatalogPage() {
   const supabase = createClient();
@@ -86,11 +28,11 @@ export default function KatalogPage() {
             .select("*")
             .eq("is_active", true)
             .order("name", { ascending: true }),
-          supabase.from("discounts").select("*").eq("is_active", true),
+          supabase.from("discounts").select("*").eq("is_active", true).order("created_at", { ascending: false }).order("id", { ascending: false }),
         ]);
 
       if (prodErr) throw prodErr;
-      setProducts(applyActiveDiscounts(prodData || [], discData || []));
+      setProducts(applyDiscountsToProducts(prodData || [], discData || []));
     } catch (err) {
       console.error("Gagal memuat katalog produk:", err);
       setProducts([]);
