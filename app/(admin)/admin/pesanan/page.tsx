@@ -444,10 +444,15 @@ export default function AdminPesananPage() {
                       <tbody>
                         {orderItems.map((item, idx) => (
                           <tr key={item.id || idx} className="border-b border-gray-50 last:border-none">
-                            <td className="p-3 font-bold text-gray-800">{item.product_name}</td>
+                            <td className="p-3 font-bold text-gray-800">
+                              {item.product_name}
+                              {Number(item.discount_amount || 0) > 0 && (
+                                <span className="block mt-1 text-[10px] font-medium text-green-700">{item.discount_name || "Promo"} • Hemat Rp {Number(item.discount_amount).toLocaleString("id-ID")}</span>
+                              )}
+                            </td>
                             <td className="p-3 text-center text-gray-600">{item.qty} {item.unit || ""}</td>
                             <td className="p-3 text-right text-gray-600">Rp {Number(item.price || 0).toLocaleString("id-ID")}</td>
-                            <td className="p-3 text-right font-bold text-gray-900">Rp {Number(item.subtotal || 0).toLocaleString("id-ID")}</td>
+                            <td className="p-3 text-right font-bold text-gray-900">Rp {Math.max(0, Number(item.subtotal || 0) - Number(item.discount_amount || 0)).toLocaleString("id-ID")}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -456,9 +461,15 @@ export default function AdminPesananPage() {
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-gray-100">
-                <span className="text-sm font-bold text-gray-600">Total Belanja</span>
-                <span className="text-xl font-black text-[#0d631b]">Rp {Number(selectedOrder.total || 0).toLocaleString("id-ID")}</span>
+              <div className="pt-2 border-t border-gray-100 space-y-2 text-sm">
+                <div className="flex justify-between"><span className="text-gray-500">Subtotal</span><span>Rp {Number(selectedOrder.subtotal || 0).toLocaleString("id-ID")}</span></div>
+                {Number(selectedOrder.discount_amount || 0) > 0 && (
+                  <div className="flex justify-between text-green-700"><span>Total Diskon</span><span>- Rp {Number(selectedOrder.discount_amount).toLocaleString("id-ID")}</span></div>
+                )}
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100">
+                  <span className="text-sm font-bold text-gray-600">Total Tagihan</span>
+                  <span className="text-xl font-black text-[#0d631b]">Rp {Number(selectedOrder.total || 0).toLocaleString("id-ID")}</span>
+                </div>
               </div>
 
               <div className="flex flex-wrap gap-2 pt-2">
