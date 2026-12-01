@@ -411,7 +411,7 @@ export default function AdminPesananPage() {
             <div className="p-5 space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-2xl text-xs">
                 <div><span className="text-gray-400 block mb-0.5">Pelanggan</span><span className="font-bold text-gray-800 text-sm">{selectedOrder.user_name || "Pelanggan Toko"}</span></div>
-                <div><span className="text-gray-400 block mb-0.5">Metode Bayar</span><span className="font-bold text-gray-800 uppercase">{selectedOrder.payment_method} • {selectedOrder.payment_status === 'paid' ? 'Lunas' : selectedOrder.payment_status === 'pending_verification' ? 'Verifikasi' : 'Belum Bayar'}</span></div>
+                <div><span className="text-gray-400 block mb-0.5">Metode Bayar</span><span className="font-bold text-gray-800 uppercase">{selectedOrder.payment_method} • {selectedOrder.fulfillment_status === 'cancelled' ? 'Dibatalkan' : selectedOrder.payment_status === 'paid' ? 'Lunas' : selectedOrder.payment_status === 'pending_verification' ? 'Verifikasi' : 'Belum Bayar'}</span></div>
                 <div><span className="text-gray-400 block mb-0.5">No. Anggota</span><span className="font-bold text-gray-800">{selectedOrder.member_no || "-"}</span></div>
                 <div><span className="text-gray-400 block mb-0.5">SAP / NIK</span><span className="font-bold text-gray-800">{selectedOrder.sap || "-"} / {selectedOrder.nik || "-"}</span></div>
                 <div className="sm:col-span-2"><span className="text-gray-400 block mb-0.5">Catatan</span><span className="text-gray-700 font-medium">{selectedOrder.notes || "-"}</span></div>
