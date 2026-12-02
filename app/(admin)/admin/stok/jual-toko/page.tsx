@@ -100,10 +100,12 @@ export default function JualTokoPage() {
 
   const handleAddSaleItem = (product: any) => {
     const existing = saleItems.find((i) => i.product_id === product.id);
+    const originalPrice = Number(product.price) || 0;
     const finalPrice =
-      product.discount_price && product.discount_price < product.price
-        ? product.discount_price
-        : product.price;
+      product.discount_price !== undefined && Number(product.discount_price) < originalPrice
+        ? Number(product.discount_price)
+        : originalPrice;
+    const discountPerUnit = Math.max(0, originalPrice - finalPrice);
 
     if (existing) {
       if (existing.qty >= product.stock) {
@@ -121,8 +123,10 @@ export default function JualTokoPage() {
           product_id: product.id,
           product_name: product.name,
           unit: product.unit,
-          price: finalPrice,
-          discount_name: product.discount_name || null,
+          price: originalPrice,
+          discount_price: finalPrice,
+          discount_id: discountPerUnit > 0 ? product.discount_id || null : null,
+          discount_name: discountPerUnit > 0 ? product.discount_name || null : null,
           qty: 1,
           maxStock: Number(product.stock),
         },
@@ -212,10 +216,15 @@ export default function JualTokoPage() {
           throw rpcError;
         }
 
-        const grandTotal = saleItems.reduce(
+        const grandSubtotal = saleItems.reduce(
           (sum, i) => sum + Number(i.price) * Number(i.qty),
           0
         );
+        const grandDiscount = saleItems.reduce(
+          (sum, i) => sum + Math.max(0, Number(i.price) - Number(i.discount_price || i.price)) * Number(i.qty),
+          0
+        );
+        const grandTotal = grandSubtotal - grandDiscount;
 
         const { error: orderErr } = await supabase.from("orders").insert([
           {
@@ -226,7 +235,11 @@ export default function JualTokoPage() {
             payment_method: rpcParams.p_payment_method,
             payment_status: paymentStatus,
             fulfillment_status: "completed",
-            subtotal: grandTotal,
+            subtotal: grandSubtotal,
+            discount_amount: grandDiscount,
+            discount_id: Array.from(new Set(saleItems.map((i) => i.discount_id).filter(Boolean))).length === 1
+              ? saleItems.find((i) => i.discount_id)?.discount_id || null
+              : null,
             total: grandTotal,
             address: "Toko",
             notes: rpcParams.p_notes,
@@ -245,6 +258,9 @@ export default function JualTokoPage() {
           price: Number(i.price),
           qty: Number(i.qty),
           subtotal: Number(i.price) * Number(i.qty),
+          discount_id: i.discount_id || null,
+          discount_name: i.discount_name || null,
+          discount_amount: Math.max(0, Number(i.price) - Number(i.discount_price || i.price)) * Number(i.qty),
         }));
 
         const { error: itemsErr } = await supabase
@@ -304,10 +320,15 @@ export default function JualTokoPage() {
     );
   }
 
-  const totalTagihan = saleItems.reduce(
+  const subtotalTagihan = saleItems.reduce(
     (s, i) => s + Number(i.price) * Number(i.qty),
     0
   );
+  const totalDiskon = saleItems.reduce(
+    (s, i) => s + Math.max(0, Number(i.price) - Number(i.discount_price || i.price)) * Number(i.qty),
+    0
+  );
+  const totalTagihan = subtotalTagihan - totalDiskon;
 
   return (
     <div className="min-h-screen lg:h-[calc(100vh-100px)] flex flex-col space-y-4 pb-20 lg:pb-2">
