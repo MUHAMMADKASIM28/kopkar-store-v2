@@ -114,7 +114,7 @@ export default function AdminBanners() {
 
       if (imageFile) {
         const ext = (imageFile.name.split(".").pop() || "jpg").toLowerCase();
-        const filePath = `banners/banner_${Date.now()}_${Math.random()
+        const filePath = `banner_${Date.now()}_${Math.random()
           .toString(36)
           .substring(2, 7)}.${ext}`;
 
