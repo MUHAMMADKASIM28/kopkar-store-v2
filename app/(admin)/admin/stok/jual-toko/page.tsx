@@ -216,7 +216,12 @@ export default function JualTokoPage() {
         p_order_no: orderNo,
         p_user_email: "toko@offline.local",
         p_user_name: customerName,
-        p_payment_method: paymentMethod,
+        p_payment_method:
+          paymentMethod === "cash"
+            ? "tunai"
+            : paymentMethod === "credit"
+              ? "kredit"
+              : paymentMethod,
         p_payment_status: paymentStatus,
         p_notes: "Catatan Toko: " + (saleNote.trim() || "-"),
         p_member_no: memberNoVal,
@@ -258,7 +263,7 @@ export default function JualTokoPage() {
             user_email: "toko@offline.local",
             user_name: customerName,
             fulfillment_type: "store",
-            payment_method: paymentMethod,
+            payment_method: rpcParams.p_payment_method,
             payment_status: paymentStatus,
             fulfillment_status: "completed",
             subtotal: grandTotal,
