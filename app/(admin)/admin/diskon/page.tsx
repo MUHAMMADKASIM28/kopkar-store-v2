@@ -21,6 +21,22 @@ function parseProductIds(raw: unknown): string[] {
   return parts.length > 0 ? parts : ["ALL"];
 }
 
+
+function getLocalDateString() {
+  const now = new Date();
+  return now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0") + "-" + String(now.getDate()).padStart(2, "0");
+}
+
+function getDiscountStatus(discount: any) {
+  if (!discount.is_active) return "Nonaktif";
+  const today = getLocalDateString();
+  const startDate = discount.start_date ? String(discount.start_date).slice(0, 10) : null;
+  const endDate = discount.end_date ? String(discount.end_date).slice(0, 10) : null;
+  if (startDate && today < startDate) return "Belum Dimulai";
+  if (endDate && today > endDate) return "Kedaluwarsa";
+  return "Aktif";
+}
+
 export default function AdminDiscounts() {
   const supabase = createClient();
   const { showToast } = useToast();
@@ -165,17 +181,28 @@ export default function AdminDiscounts() {
     if (!deleteTarget || isDeleting) return;
     setIsDeleting(true);
     try {
-      const { error } = await supabase
-        .from("discounts")
-        .delete()
-        .eq("id", deleteTarget.id);
-
-      if (error) throw error;
-      showToast("Diskon berhasil dihapus", "success");
+      // Preserve promotions referenced by historical order snapshots.
+      const [{ data: usedItems, error: itemCheckError }, { data: usedOrders, error: orderCheckError }] =
+        await Promise.all([
+          supabase.from("order_items").select("order_no").eq("discount_id", deleteTarget.id).limit(1),
+          supabase.from("orders").select("order_no").eq("discount_id", deleteTarget.id).limit(1),
+        ]);
+      if (itemCheckError) throw itemCheckError;
+      if (orderCheckError) throw orderCheckError;
+      const hasHistory = (usedItems?.length || 0) > 0 || (usedOrders?.length || 0) > 0;
+      if (hasHistory) {
+        const { error } = await supabase.from("discounts").update({ is_active: false }).eq("id", deleteTarget.id);
+        if (error) throw error;
+        showToast("Promo sudah digunakan dalam transaksi. Promo dinonaktifkan agar riwayat transaksi tetap aman.", "success");
+      } else {
+        const { error } = await supabase.from("discounts").delete().eq("id", deleteTarget.id);
+        if (error) throw error;
+        showToast("Diskon berhasil dihapus", "success");
+      }
       setDeleteTarget(null);
       await fetchDiscounts();
     } catch (err: any) {
-      showToast(err.message || "Gagal menghapus diskon", "error");
+      showToast(err.message || "Gagal menghapus atau menonaktifkan diskon", "error");
     } finally {
       setIsDeleting(false);
     }
@@ -323,12 +350,16 @@ export default function AdminDiscounts() {
                       <td className="p-4 text-center">
                         <span
                           className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            d.is_active
+                            getDiscountStatus(d) === "Aktif"
                               ? "bg-green-100 text-green-700"
-                              : "bg-red-100 text-red-700"
+                              : getDiscountStatus(d) === "Kedaluwarsa"
+                                ? "bg-amber-100 text-amber-700"
+                                : getDiscountStatus(d) === "Belum Dimulai"
+                                  ? "bg-blue-100 text-blue-700"
+                                  : "bg-red-100 text-red-700"
                           }`}
                         >
-                          {d.is_active ? "Aktif" : "Nonaktif"}
+                          {getDiscountStatus(d)}
                         </span>
                       </td>
                       <td className="p-4">
@@ -541,9 +572,9 @@ export default function AdminDiscounts() {
         <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl w-full max-w-sm p-6 text-center animate-in zoom-in-95">
             <AlertTriangle className="text-red-500 mx-auto mb-4" size={48} />
-            <h3 className="text-xl font-bold text-gray-800 mb-2">Hapus Diskon?</h3>
+            <h3 className="text-xl font-bold text-gray-800 mb-2">Hapus / Nonaktifkan Diskon?</h3>
             <p className="text-gray-500 text-sm mb-6">
-              Anda yakin ingin menghapus promo <b>{deleteTarget.name}</b>?
+              Jika promo <b>{deleteTarget.name}</b> sudah pernah digunakan pada transaksi, promo akan dinonaktifkan agar riwayat transaksi tetap aman. Jika belum pernah digunakan, promo akan dihapus permanen.
             </p>
             <div className="flex gap-3">
               <button
