@@ -172,18 +172,36 @@ export default function AdminBanners() {
 
         if (error) throw error;
 
+        let oldImageCleanupFailed = false;
         if (oldImagePath && oldImagePath !== uploadedFilePath) {
-          const { error: removeOldError } = await supabase.storage
+          const { data: otherBannerRefs, error: referenceError } = await supabase
             .from("banners")
-            .remove([oldImagePath]);
+            .select("id")
+            .eq("image_url", formData.image_url)
+            .neq("id", formData.id)
+            .limit(1);
 
-          if (removeOldError) {
-            console.error("Gagal menghapus gambar banner lama:", removeOldError);
-            showToast("Banner diperbarui, tetapi gambar lama gagal dihapus dari Storage.", "error");
+          if (referenceError) {
+            console.error("Gagal memeriksa referensi gambar banner lama:", referenceError);
+            oldImageCleanupFailed = true;
+          } else if (!otherBannerRefs || otherBannerRefs.length === 0) {
+            const { error: removeOldError } = await supabase.storage
+              .from("banners")
+              .remove([oldImagePath]);
+
+            if (removeOldError) {
+              console.error("Gagal menghapus gambar banner lama:", removeOldError);
+              oldImageCleanupFailed = true;
+            }
           }
         }
 
-        showToast("Banner berhasil diperbarui", "success");
+        showToast(
+          oldImageCleanupFailed
+            ? "Banner diperbarui, tetapi gambar lama belum berhasil dibersihkan."
+            : "Banner berhasil diperbarui",
+          oldImageCleanupFailed ? "error" : "success"
+        );
       } else {
         const newId = `BNR-${Date.now()}`;
         const { error } = await supabase
@@ -225,15 +243,28 @@ export default function AdminBanners() {
       if (error) throw error;
 
       if (imagePath) {
-        const { error: removeImageError } = await supabase.storage
+        const { data: otherBannerRefs, error: referenceError } = await supabase
           .from("banners")
-          .remove([imagePath]);
+          .select("id")
+          .eq("image_url", deleteTarget.image_url)
+          .limit(1);
 
-        if (removeImageError) {
-          console.error("Gagal menghapus gambar banner dari Storage:", removeImageError);
-          showToast("Data banner terhapus, tetapi gambar gagal dihapus dari Storage.", "error");
+        if (referenceError) {
+          console.error("Gagal memeriksa referensi gambar banner:", referenceError);
+          showToast("Data banner terhapus, tetapi gambar belum dapat diperiksa untuk dibersihkan.", "error");
+        } else if (otherBannerRefs && otherBannerRefs.length > 0) {
+          showToast("Banner dihapus. Gambar tetap disimpan karena masih digunakan banner lain.", "success");
         } else {
-          showToast("Banner dan gambarnya berhasil dihapus", "success");
+          const { error: removeImageError } = await supabase.storage
+            .from("banners")
+            .remove([imagePath]);
+
+          if (removeImageError) {
+            console.error("Gagal menghapus gambar banner dari Storage:", removeImageError);
+            showToast("Data banner terhapus, tetapi gambar gagal dihapus dari Storage.", "error");
+          } else {
+            showToast("Banner dan gambarnya berhasil dihapus", "success");
+          }
         }
       } else {
         showToast("Banner berhasil dihapus", "success");
