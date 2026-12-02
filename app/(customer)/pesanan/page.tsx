@@ -204,7 +204,10 @@ function PesananContent() {
                     {isPending && order.payment_status === "unpaid" && (
                       <button type="button" onClick={() => setOrderToCancel(order)} className="px-4 py-2 rounded-lg text-xs font-bold text-red-600 bg-white border border-red-200 hover:bg-red-50 transition-colors">Batalkan</button>
                     )}
-                    {order.fulfillment_status !== "cancelled" && ["unpaid", "rejected", "pending_verification"].includes(order.payment_status) && (order.payment_method === "qris" || order.payment_method === "kopocket") && (
+                    {order.fulfillment_status !== "cancelled" && (
+                      order.payment_status === "pending_verification" ||
+                      (["unpaid", "rejected"].includes(order.payment_status) && (order.payment_method === "qris" || order.payment_method === "kopocket"))
+                    ) && (
                       <Link href={`/pembayaran/${order.order_no}`} className="px-4 py-2 rounded-lg text-xs font-bold bg-green-700 text-white shadow-sm hover:bg-green-800 transition-colors flex items-center gap-1">{order.payment_status === "pending_verification" ? "Ganti Bukti" : order.payment_status === "rejected" ? "Upload Ulang" : "Bayar Sekarang"}</Link>
                     )}
                   </div>
