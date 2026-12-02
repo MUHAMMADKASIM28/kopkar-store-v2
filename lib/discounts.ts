@@ -30,9 +30,9 @@ export function getApplicableDiscount(productId: string, discounts: DiscountRule
   })[0] || null;
 }
 
-export function applyDiscountToProduct<T extends { id: string; price: number | string }>(product: T, discounts: DiscountRule[]) {
+export function applyDiscountToProduct<T extends { id: string; price: number | string }>(product: T, discounts: DiscountRule[], date = getLocalDateString()) {
   const originalPrice = Number(product.price) || 0;
-  const matched = getApplicableDiscount(String(product.id), discounts);
+  const matched = getApplicableDiscount(String(product.id), discounts, date);
   let finalPrice = originalPrice;
   let discountName: string | null = null;
   let discountId: string | null = null;
@@ -46,6 +46,6 @@ export function applyDiscountToProduct<T extends { id: string; price: number | s
   return { ...product, price: originalPrice, discount_price: finalPrice, discount_name: discountName, discount_id: discountId };
 }
 
-export function applyDiscountsToProducts<T extends { id: string; price: number | string }>(products: T[], discounts: DiscountRule[]) {
-  return (products || []).map((product) => applyDiscountToProduct(product, discounts));
+export function applyDiscountsToProducts<T extends { id: string; price: number | string }>(products: T[], discounts: DiscountRule[], date = getLocalDateString()) {
+  return (products || []).map((product) => applyDiscountToProduct(product, discounts, date));
 }
