@@ -1,4 +1,4 @@
--- Standardize online order numbers as ORD-ON-YYMMDD-NNNN.
+-- Standardize online order numbers as ORD-ON-YYMMDD-RRRRRR (random 6-digit suffix).
 -- Existing order numbers are intentionally left unchanged.
 -- The daily sequence is allocated under a transaction-scoped advisory lock.
 
@@ -11,7 +11,6 @@ AS $function$
 DECLARE
   v_order_no text;
   v_order_prefix text;
-  v_order_seq integer;
   v_item jsonb;
   v_line record;
   v_product public.products%ROWTYPE;
@@ -194,26 +193,23 @@ BEGIN
       discount_id text
     );
 
-  -- Online order number: ORD-ON-YYMMDD-NNNN (Makassar local date).
+  -- Online order number: ORD-ON-YYMMDD-RRRRRR (random 6-digit suffix).
   v_order_prefix := 'ORD-ON-' ||
     to_char(clock_timestamp() AT TIME ZONE 'Asia/Makassar', 'YYMMDD') || '-';
 
-  -- Serialize sequence allocation for this date to prevent duplicate numbers.
+  -- Serialize online number generation and retry if a random code already exists.
   PERFORM pg_advisory_xact_lock(hashtext(v_order_prefix)::bigint);
 
-  SELECT COALESCE(
-    MAX(SUBSTRING(order_no FROM LENGTH(v_order_prefix) + 1 FOR 4)::integer),
-    0
-  ) + 1
-    INTO v_order_seq
-    FROM public.orders
-   WHERE order_no ~ ('^' || v_order_prefix || '[0-9]{4}$');
+  LOOP
+    v_order_no := v_order_prefix ||
+      LPAD(floor(random() * 1000000)::integer::text, 6, '0');
 
-  IF v_order_seq > 9999 THEN
-    RAISE EXCEPTION 'Nomor pesanan online hari ini sudah mencapai batas.';
-  END IF;
-
-  v_order_no := v_order_prefix || LPAD(v_order_seq::text, 4, '0');
+    EXIT WHEN NOT EXISTS (
+      SELECT 1
+        FROM public.orders
+       WHERE order_no = v_order_no
+    );
+  END LOOP;
 
   INSERT INTO public.orders(
     order_no, member_id, fulfillment_type, payment_method,
