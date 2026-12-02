@@ -307,7 +307,7 @@ export default function JualTokoPage() {
               product_id: item.product_id,
               product_name: item.product_name,
               stock_before: stockBefore,
-              type: "store_sale",
+              type: "sale",
               qty_change: -Number(item.qty),
               balance_after: balanceAfter,
               note: `Penjualan Toko ${orderNo}`,
