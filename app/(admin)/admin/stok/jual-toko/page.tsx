@@ -21,46 +21,7 @@ import {
   ReceiptText,
 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
-
-function applyActiveDiscounts(products: any[], discounts: any[]) {
-  const todayStr = new Date().toISOString().split("T")[0];
-  const activeDiscounts = (discounts || []).filter((d) => {
-    if (!d.is_active) return false;
-    if (d.start_date && todayStr < String(d.start_date)) return false;
-    if (d.end_date && todayStr > String(d.end_date)) return false;
-    return true;
-  });
-
-  return products.map((p) => {
-    const originalPrice = Number(p.price) || 0;
-    let finalPrice = originalPrice;
-    let discountName: string | null = null;
-
-    const matched = activeDiscounts.find((d) => {
-      const ids = String(d.product_ids || "").trim();
-      if (ids.toUpperCase() === "ALL") return true;
-      const list = ids.split(",").map((s) => s.trim());
-      return list.includes(String(p.id));
-    });
-
-    if (matched) {
-      const val = Number(matched.value) || 0;
-      if (matched.type === "percent") {
-        finalPrice = Math.max(0, Math.round(originalPrice - (originalPrice * val) / 100));
-      } else if (matched.type === "fixed") {
-        finalPrice = Math.max(0, originalPrice - val);
-      }
-      discountName = matched.name;
-    }
-
-    return {
-      ...p,
-      price: originalPrice,
-      discount_price: finalPrice,
-      discount_name: discountName,
-    };
-  });
-}
+import { applyDiscountsToProducts } from "@/lib/discounts";
 
 export default function JualTokoPage() {
   const supabase = createClient();
@@ -107,7 +68,7 @@ export default function JualTokoPage() {
       ]);
 
       if (prodErr) throw prodErr;
-      setProducts(applyActiveDiscounts(prodData || [], discData || []));
+      setProducts(applyDiscountsToProducts(prodData || [], discData || []));
     } catch (err: any) {
       console.error("Error fetchProducts jual-toko:", err);
       showToast("Gagal memuat produk: " + (err.message || "Error"), "error");
