@@ -84,7 +84,8 @@ function PembayaranContent() {
     );
   }
 
-  const isPaidOrWaiting = order.payment_status === "paid" || order.payment_status === "pending_verification";
+  const isPaid = order.payment_status === "paid";
+  const isWaitingVerification = order.payment_status === "pending_verification";
 
   return (
     <div className="max-w-xl mx-auto px-4 py-8">
@@ -104,7 +105,7 @@ function PembayaranContent() {
             <p className="text-4xl font-bold text-gray-800">Rp {Number(order.total || 0).toLocaleString("id-ID")}</p>
           </div>
 
-          {isPaidOrWaiting ? (
+          {isPaid ? (
             <div className="bg-green-50 border border-green-200 p-6 rounded-xl animate-in zoom-in-95">
               <CheckCircle2 size={48} className="mx-auto text-green-500 mb-2" />
               <h2 className="font-bold text-green-800 text-lg">
@@ -127,8 +128,14 @@ function PembayaranContent() {
               </div>
 
               <div className="bg-orange-50 border border-orange-200 p-4 rounded-xl text-left">
-                <p className="text-sm font-bold text-orange-800 mb-2">Sudah Bayar?</p>
-                <p className="text-xs text-orange-600 mb-3">Pilih foto struk/bukti pembayaran Anda lalu klik unggah.</p>
+                {isWaitingVerification ? (
+                  <div className="mb-3 rounded-lg border border-blue-200 bg-blue-50 p-3">
+                    <p className="text-sm font-bold text-blue-800">Bukti sedang menunggu verifikasi</p>
+                    <p className="text-xs text-blue-700 mt-1">Anda masih bisa mengganti bukti selama admin belum mengonfirmasi pembayaran.</p>
+                  </div>
+                ) : null}
+                <p className="text-sm font-bold text-orange-800 mb-2">{isWaitingVerification ? "Ganti Bukti Pembayaran" : "Sudah Bayar?"}</p>
+                <p className="text-xs text-orange-600 mb-3">Pilih foto struk/bukti pembayaran Anda lalu klik {isWaitingVerification ? "ganti bukti" : "unggah"}.</p>
 
                 <div className="flex flex-col gap-3">
                   <label className={`cursor-pointer font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors w-full border-2 border-dashed ${proofFile ? "border-orange-500 bg-white text-orange-600" : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"}`}>
@@ -138,7 +145,7 @@ function PembayaranContent() {
 
                   {proofFile && (
                     <button type="button" onClick={handleUpload} disabled={uploading} className="w-full bg-orange-500 hover:bg-orange-600 text-white font-bold py-3 rounded-xl transition-colors disabled:opacity-50 flex justify-center items-center gap-2">
-                      {uploading ? <><span className="animate-spin border-2 border-white border-t-transparent rounded-full w-4 h-4"></span> Mengunggah...</> : "Kirim Bukti Pembayaran"}
+                      {uploading ? <><span className="animate-spin border-2 border-white border-t-transparent rounded-full w-4 h-4"></span> Mengunggah...</> : isWaitingVerification ? "Ganti Bukti Pembayaran" : "Kirim Bukti Pembayaran"}
                     </button>
                   )}
                 </div>
