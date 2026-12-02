@@ -471,9 +471,17 @@ export default function JualTokoPage() {
                     </button>
                   </div>
                   <div className="flex justify-between items-center mt-1">
-                    <p className="text-[11px] text-gray-500">
-                      Rp {Number(item.price).toLocaleString("id-ID")}
-                    </p>
+                    <div className="text-[11px] text-gray-500">
+                      {Number(item.discount_price) < Number(item.price) ? (
+                        <>
+                          <span className="line-through text-gray-400 mr-2">Rp {Number(item.price).toLocaleString("id-ID")}</span>
+                          <span className="font-bold text-green-700">Rp {Number(item.discount_price).toLocaleString("id-ID")}</span>
+                          <span className="block text-green-700 mt-0.5">{item.discount_name || "Promo"} • Hemat Rp {((Number(item.price) - Number(item.discount_price)) * Number(item.qty)).toLocaleString("id-ID")}</span>
+                        </>
+                      ) : (
+                        <span>Rp {Number(item.price).toLocaleString("id-ID")}</span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-3">
                       <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg overflow-hidden">
                         <button
@@ -495,7 +503,7 @@ export default function JualTokoPage() {
                         </button>
                       </div>
                       <span className="text-sm font-bold text-gray-800 min-w-[70px] text-right">
-                        Rp {(Number(item.price) * Number(item.qty)).toLocaleString("id-ID")}
+                        Rp {(Number(item.discount_price ?? item.price) * Number(item.qty)).toLocaleString("id-ID")}
                       </span>
                     </div>
                   </div>
@@ -644,11 +652,15 @@ export default function JualTokoPage() {
           </div>
 
           <div className="p-4 bg-white border-t border-gray-200 shrink-0 rounded-b-2xl shadow-[0_-4px_10px_-4px_rgba(0,0,0,0.05)]">
-            <div className="flex justify-between items-center mb-3">
+            <div className="space-y-1 mb-3 text-xs">
+              <div className="flex justify-between text-gray-500"><span>Subtotal</span><span>Rp {subtotalTagihan.toLocaleString("id-ID")}</span></div>
+              {totalDiskon > 0 && <div className="flex justify-between text-green-700"><span>Total Diskon</span><span>- Rp {totalDiskon.toLocaleString("id-ID")}</span></div>}
+              <div className="flex justify-between items-center pt-2 border-t border-gray-100">
               <span className="text-gray-600 font-bold text-xs">Total Tagihan</span>
               <span className="text-2xl font-black text-orange-600">
                 Rp {totalTagihan.toLocaleString("id-ID")}
               </span>
+              </div>
             </div>
 
             <button
