@@ -207,81 +207,7 @@ BEGIN
   ) + 1
     INTO v_order_seq
     FROM public.orders
-   WHERE order_no ~ ('^' || v_order_prefix || '[0-9]{4}
-
-  INSERT INTO public.orders(
-    order_no, member_id, fulfillment_type, payment_method,
-    payment_status, fulfillment_status, subtotal,
-    discount_id, discount_amount, total, address, notes
-  )
-  VALUES (
-    v_order_no, p_member_id, p_fulfillment_type, p_payment_method,
-    'unpaid', 'pending', v_subtotal::integer,
-    v_order_discount_id, v_discount_total::integer, v_total::integer,
-    CASE WHEN p_fulfillment_type = 'delivery' THEN p_address ELSE '' END,
-    nullif(left(coalesce(p_notes, ''), 1000), '')
-  );
-
-  -- Insert the immutable line snapshots and decrement stock atomically.
-  FOR v_line IN
-    SELECT *
-      FROM jsonb_to_recordset(v_calculated_items) AS x(
-        product_id text,
-        product_name text,
-        unit text,
-        price integer,
-        qty integer,
-        subtotal bigint,
-        discount_id text,
-        discount_name text,
-        discount_amount bigint
-      )
-     ORDER BY product_id
-  LOOP
-    SELECT stock
-      INTO v_stock_before
-      FROM public.products
-     WHERE id = v_line.product_id
-       AND is_active = true
-     FOR UPDATE;
-
-    IF NOT FOUND OR v_stock_before < v_line.qty THEN
-      RAISE EXCEPTION 'Stok produk berubah. Silakan ulangi checkout.';
-    END IF;
-
-    INSERT INTO public.order_items(
-      order_no, product_id, product_name, unit, price, qty,
-      subtotal, discount_id, discount_name, discount_amount
-    )
-    VALUES (
-      v_order_no, v_line.product_id, v_line.product_name, v_line.unit,
-      v_line.price, v_line.qty, v_line.subtotal::integer,
-      v_line.discount_id, v_line.discount_name, v_line.discount_amount::integer
-    );
-
-    UPDATE public.products
-       SET stock = stock - v_line.qty
-     WHERE id = v_line.product_id
-     RETURNING stock INTO v_stock_after;
-
-    INSERT INTO public.stock_movements(
-      product_id, product_name, stock_before, type,
-      qty_change, balance_after, note
-    )
-    VALUES (
-      v_line.product_id, v_line.product_name, v_stock_before, 'sale',
-      -v_line.qty, v_stock_after, 'Order ' || v_order_no
-    );
-  END LOOP;
-
-  RETURN jsonb_build_object(
-    'order_no', v_order_no,
-    'subtotal', v_subtotal::integer,
-    'discount_amount', v_discount_total::integer,
-    'total', v_total::integer
-  );
-END;
-$function$);
+   WHERE order_no ~ ('^' || v_order_prefix || '[0-9]{4}$');
 
   IF v_order_seq > 9999 THEN
     RAISE EXCEPTION 'Nomor pesanan online hari ini sudah mencapai batas.';
@@ -361,4 +287,4 @@ $function$);
     'total', v_total::integer
   );
 END;
-$function$
+$function$;
