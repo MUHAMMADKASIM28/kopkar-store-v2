@@ -127,8 +127,6 @@ BEGIN
     END IF;
 
     v_discounted_unit := v_prod.price;
-    v_discount := NULL;
-
     SELECT d.id, d.name, d.type, d.value
       INTO v_discount
       FROM public.discounts AS d
