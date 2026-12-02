@@ -197,10 +197,9 @@ export default function JualTokoPage() {
     try {
       const now = new Date();
       const pad = (n: number) => String(n).padStart(2, "0");
-      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}${pad(
-        now.getHours()
-      )}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
-      const orderNo = `ORD-OFF-${stamp}-${Math.floor(Math.random() * 1000)}`;
+      const dateStamp = `${String(now.getFullYear()).slice(-2)}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+      const sequence = String(Math.floor(Math.random() * 1000)).padStart(3, "0");
+      const orderNo = `ORD-OFF-${dateStamp}-${sequence}`;
 
       const isCredit = paymentMethod === "credit";
       const paymentStatus = isCredit ? "unpaid" : "paid";
