@@ -7,6 +7,19 @@ import { getSafeImageUrl } from "@/lib/utils";
 import { createClient } from "@/lib/supabase/client";
 import CustomSelect from "@/components/ui/CustomSelect";
 
+const getProductStoragePath = (imageUrl: string | null | undefined) => {
+  if (!imageUrl) return null;
+  const marker = "/storage/v1/object/public/products/";
+  const index = imageUrl.indexOf(marker);
+  if (index === -1) return null;
+  const encodedPath = imageUrl.slice(index + marker.length).split("?")[0];
+  try {
+    return decodeURIComponent(encodedPath);
+  } catch {
+    return encodedPath;
+  }
+};
+
 const STATIC_CATEGORIES = ["Beras", "Air Galon", "Air Botol", "Air Gelas", "Telur"];
 
 export default function ProductFormModal({
@@ -90,6 +103,7 @@ export default function ProductFormModal({
     e.preventDefault();
     if (loading) return;
     setLoading(true);
+    let uploadedFilePath: string | null = null;
 
     try {
       let finalImageUrl = formData.image_url || "";
@@ -119,6 +133,7 @@ export default function ProductFormModal({
           .getPublicUrl(fileName);
 
         finalImageUrl = publicUrlData.publicUrl;
+        uploadedFilePath = fileName;
       }
 
       const payload = {
@@ -143,6 +158,33 @@ export default function ProductFormModal({
 
         if (error) throw error;
 
+        let oldImageCleanupFailed = false;
+        if (imageFile) {
+          const oldImagePath = getProductStoragePath(initialData?.image_url);
+          if (oldImagePath && oldImagePath !== uploadedFilePath) {
+            const { data: otherProductRefs, error: referenceError } = await supabase
+              .from("products")
+              .select("id")
+              .eq("image_url", initialData.image_url)
+              .neq("id", formData.id)
+              .limit(1);
+
+            if (referenceError) {
+              console.error("Gagal memeriksa referensi gambar produk lama:", referenceError);
+              oldImageCleanupFailed = true;
+            } else if (!otherProductRefs || otherProductRefs.length === 0) {
+              const { error: removeOldError } = await supabase.storage
+                .from("products")
+                .remove([oldImagePath]);
+
+              if (removeOldError) {
+                console.error("Gagal menghapus gambar produk lama:", removeOldError);
+                oldImageCleanupFailed = true;
+              }
+            }
+          }
+        }
+
         const diff = newStock - oldStock;
         if (diff !== 0) {
           await supabase.from("stock_movements").insert([
@@ -159,7 +201,12 @@ export default function ProductFormModal({
           ]);
         }
 
-        showToast("Produk berhasil diupdate", "success");
+        showToast(
+          oldImageCleanupFailed
+            ? "Produk diperbarui, tetapi gambar lama gagal dibersihkan."
+            : "Produk berhasil diupdate",
+          oldImageCleanupFailed ? "error" : "success"
+        );
       } else {
         const newId = "P" + Math.random().toString(36).substring(2, 8).toUpperCase();
         const { error } = await supabase
@@ -188,6 +235,14 @@ export default function ProductFormModal({
 
       onSuccess();
     } catch (err: any) {
+      if (uploadedFilePath) {
+        const { error: cleanupError } = await supabase.storage
+          .from("products")
+          .remove([uploadedFilePath]);
+        if (cleanupError) {
+          console.error("Gagal membersihkan gambar produk baru setelah penyimpanan gagal:", cleanupError);
+        }
+      }
       showToast("Gagal: " + (err.message || "Terjadi kesalahan"), "error");
     } finally {
       setLoading(false);
