@@ -119,7 +119,7 @@ export default function AdminBanners() {
           .substring(2, 7)}.${ext}`;
 
         const { error: uploadErr } = await supabase.storage
-          .from("products")
+          .from("banners")
           .upload(filePath, imageFile, {
             cacheControl: "3600",
             upsert: false,
@@ -130,7 +130,7 @@ export default function AdminBanners() {
         }
 
         const { data: pubData } = supabase.storage
-          .from("products")
+          .from("banners")
           .getPublicUrl(filePath);
 
         finalImageUrl = pubData.publicUrl;
