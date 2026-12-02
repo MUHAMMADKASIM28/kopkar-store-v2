@@ -4,7 +4,6 @@ import { useToast } from "@/context/ToastContext";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, Edit, Search, X, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
-import CustomSelect from "@/components/ui/CustomSelect";
 
 function UsersContent() {
   const supabase = createClient();
@@ -20,11 +19,7 @@ function UsersContent() {
   const [formData, setFormData] = useState<any>({
     email: "",
     name: "",
-    role: "customer",
-    is_member: false,
-    member_no: "",
-    sap: "",
-    nik: "",
+    role: "admin",
   });
 
   const fetchUsers = useCallback(async () => {
@@ -64,11 +59,7 @@ function UsersContent() {
       const payload = {
         email: cleanEmail,
         name: cleanName,
-        role: formData.role === "admin" ? "admin" : "customer",
-        is_member: Boolean(formData.is_member),
-        member_no: String(formData.member_no || "").trim(),
-        sap: String(formData.sap || "").trim(),
-        nik: String(formData.nik || "").trim(),
+        role: "admin",
       };
 
       if (editingEmail) {
@@ -102,11 +93,7 @@ function UsersContent() {
     setFormData({
       email: u.email || "",
       name: u.name || "",
-      role: u.role === "admin" ? "admin" : "customer",
-      is_member: Boolean(u.is_member),
-      member_no: u.member_no || "",
-      sap: u.sap || "",
-      nik: u.nik || "",
+      role: "admin",
     });
     setIsModalOpen(true);
   };
@@ -116,11 +103,7 @@ function UsersContent() {
     setFormData({
       email: "",
       name: "",
-      role: "customer",
-      is_member: false,
-      member_no: "",
-      sap: "",
-      nik: "",
+      role: "admin",
     });
     setIsModalOpen(true);
   };
@@ -128,9 +111,7 @@ function UsersContent() {
   const filteredUsers = users.filter(
     (u) =>
       String(u.name || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      String(u.email || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      String(u.member_no || "").toLowerCase().includes(searchQuery.toLowerCase()) ||
-      String(u.sap || "").toLowerCase().includes(searchQuery.toLowerCase())
+      String(u.email || "").toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -139,7 +120,7 @@ function UsersContent() {
         <div>
           <h1 className="text-2xl font-bold text-gray-800">Kelola User</h1>
           <p className="text-gray-500 text-sm mt-1">
-            Kelola akses admin dan data anggota koperasi
+            Kelola akun administrator dashboard
           </p>
         </div>
         <button
@@ -159,7 +140,7 @@ function UsersContent() {
           />
           <input
             type="text"
-            placeholder="Cari nama, email, no. anggota, atau SAP..."
+            placeholder="Cari nama atau email admin..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-gray-50 border-none text-sm focus:ring-2 focus:ring-green-500 outline-none transition-all"
@@ -177,16 +158,14 @@ function UsersContent() {
                 <tr className="bg-gray-50/50 text-gray-500 text-xs uppercase tracking-wider border-b border-gray-100">
                   <th className="p-4 font-bold">Nama Lengkap</th>
                   <th className="p-4 font-bold">Email</th>
-                  <th className="p-4 font-bold">No. Anggota / SAP</th>
-                  <th className="p-4 font-bold">Role Akses</th>
-                  <th className="p-4 font-bold text-center">Status Anggota</th>
+                  <th className="p-4 font-bold">Hak Akses</th>
                   <th className="p-4 font-bold text-center">Aksi</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredUsers.length === 0 ? (
                   <tr>
-                    <td colSpan={6} className="p-10 text-center text-gray-500">
+                    <td colSpan={4} className="p-10 text-center text-gray-500">
                       User tidak ditemukan.
                     </td>
                   </tr>
@@ -200,30 +179,9 @@ function UsersContent() {
                         <p className="font-bold text-gray-800 text-sm">{u.name}</p>
                       </td>
                       <td className="p-4 text-sm text-gray-600">{u.email}</td>
-                      <td className="p-4 text-xs text-gray-600">
-                        <div>Anggota: <b>{u.member_no || "-"}</b></div>
-                        <div>SAP: <b>{u.sap || "-"}</b></div>
-                      </td>
                       <td className="p-4">
-                        <span
-                          className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase ${
-                            u.role === "admin"
-                              ? "bg-purple-100 text-purple-700"
-                              : "bg-blue-100 text-blue-700"
-                          }`}
-                        >
-                          {u.role}
-                        </span>
-                      </td>
-                      <td className="p-4 text-center">
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                            u.is_member
-                              ? "bg-green-100 text-green-700"
-                              : "bg-gray-100 text-gray-500"
-                          }`}
-                        >
-                          {u.is_member ? "Anggota Koperasi" : "Umum"}
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold uppercase bg-purple-100 text-purple-700">
+                          Admin
                         </span>
                       </td>
                       <td className="p-4 text-center">
@@ -290,73 +248,11 @@ function UsersContent() {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    No. Anggota
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.member_no}
-                    onChange={(e) =>
-                      setFormData({ ...formData, member_no: e.target.value })
-                    }
-                    className="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none"
-                    placeholder="AGT-001"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">
-                    No. SAP
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.sap}
-                    onChange={(e) => setFormData({ ...formData, sap: e.target.value })}
-                    className="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none"
-                    placeholder="100234"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-gray-700 mb-1">NIK</label>
-                  <input
-                    type="text"
-                    value={formData.nik}
-                    onChange={(e) => setFormData({ ...formData, nik: e.target.value })}
-                    className="w-full bg-gray-50 border border-gray-200 p-2.5 rounded-xl text-sm outline-none"
-                    placeholder="7302..."
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-1.5">
-                    Role Akses
-                  </label>
-                  <CustomSelect
-                    value={formData.role === "admin" ? "Admin" : "Pelanggan"}
-                    onChange={(val) =>
-                      setFormData({
-                        ...formData,
-                        role: val === "Admin" ? "admin" : "customer",
-                      })
-                    }
-                    options={["Pelanggan", "Admin"]}
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-1.5">
-                    Anggota Koperasi?
-                  </label>
-                  <CustomSelect
-                    value={formData.is_member ? "Ya (Anggota)" : "Bukan (Umum)"}
-                    onChange={(val) =>
-                      setFormData({ ...formData, is_member: val === "Ya (Anggota)" })
-                    }
-                    options={["Bukan (Umum)", "Ya (Anggota)"]}
-                  />
-                </div>
+              <div className="rounded-xl border border-purple-100 bg-purple-50 p-3">
+                <p className="text-sm font-bold text-purple-800">Hak Akses: Admin</p>
+                <p className="text-xs text-purple-700 mt-1">
+                  Akun yang ditambahkan melalui halaman ini otomatis memiliki akses administrator.
+                </p>
               </div>
 
               <div className="pt-4 flex gap-3">
