@@ -90,12 +90,15 @@ export async function uploadPaymentProof(
     return { error: 'Format isi file bukti pembayaran tidak valid.' }
   }
 
-  const fileName = `${session.memberId}/${crypto.randomUUID()}.${extension}`
+  // Simpan bukti di root bucket dengan nama yang mudah dikenali dari nomor pesanan.
+  // Karakter di luar huruf, angka, garis bawah, dan tanda hubung dibuang.
+  const safeOrderNo = order.order_no.replace(/[^a-zA-Z0-9_-]/g, '')
+  const fileName = `bukti-${safeOrderNo}.${extension}`
   const { error: uploadErr } = await supabase.storage
     .from('payment-proofs')
     .upload(fileName, file, {
       cacheControl: '3600',
-      upsert: false,
+      upsert: true,
       contentType: file.type,
     })
 
