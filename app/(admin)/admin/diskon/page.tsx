@@ -593,10 +593,10 @@ export default function AdminDiscounts() {
               >
                 {isDeleting ? (
                   <>
-                    <Loader2 className="animate-spin" size={18} /> Menghapus...
+                    <Loader2 className="animate-spin" size={18} /> Memproses...
                   </>
                 ) : (
-                  "Ya, Hapus"
+                  "Lanjutkan"
                 )}
               </button>
             </div>
