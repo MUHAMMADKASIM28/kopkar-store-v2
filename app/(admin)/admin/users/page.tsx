@@ -4,6 +4,7 @@ import { useToast } from "@/context/ToastContext";
 import { createClient } from "@/lib/supabase/client";
 import { Plus, Edit, Search, X, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
+import { createAdminAccount } from "@/app/actions/admin-users";
 
 function UsersContent() {
   const supabase = createClient();
@@ -19,6 +20,7 @@ function UsersContent() {
   const [formData, setFormData] = useState<any>({
     email: "",
     name: "",
+    password: "",
     role: "admin",
   });
 
@@ -56,13 +58,12 @@ function UsersContent() {
 
     setIsSaving(true);
     try {
-      const payload = {
-        email: cleanEmail,
-        name: cleanName,
-        role: "admin",
-      };
-
       if (editingEmail) {
+        const payload = {
+          email: cleanEmail,
+          name: cleanName,
+          role: "admin",
+        };
         const { error } = await supabase
           .from("users")
           .update(payload)
@@ -71,12 +72,13 @@ function UsersContent() {
         if (error) throw error;
         showToast("Data user berhasil diperbarui", "success");
       } else {
-        const { error } = await supabase
-          .from("users")
-          .insert([payload]);
-
-        if (error) throw error;
-        showToast("Data user berhasil ditambahkan", "success");
+        const result = await createAdminAccount({
+          email: cleanEmail,
+          name: cleanName,
+          password: String(formData.password || ""),
+        });
+        if (!result.success) throw new Error(result.error || "Gagal membuat akun admin.");
+        showToast("Akun admin berhasil dibuat", "success");
       }
 
       setIsModalOpen(false);
@@ -93,6 +95,7 @@ function UsersContent() {
     setFormData({
       email: u.email || "",
       name: u.name || "",
+      password: "",
       role: "admin",
     });
     setIsModalOpen(true);
@@ -103,6 +106,7 @@ function UsersContent() {
     setFormData({
       email: "",
       name: "",
+      password: "",
       role: "admin",
     });
     setIsModalOpen(true);
@@ -248,6 +252,26 @@ function UsersContent() {
                 />
               </div>
 
+              {!editingEmail && (
+                <div>
+                  <label className="block text-sm font-bold text-gray-700 mb-1.5">
+                    Password Awal
+                  </label>
+                  <input
+                    required
+                    type="password"
+                    minLength={8}
+                    autoComplete="new-password"
+                    value={formData.password}
+                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                    className="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl focus:ring-2 focus:ring-green-500 outline-none"
+                    placeholder="Minimal 8 karakter"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Password ini digunakan admin baru untuk login pertama kali.
+                  </p>
+                </div>
+              )}
               <div className="rounded-xl border border-purple-100 bg-purple-50 p-3">
                 <p className="text-sm font-bold text-purple-800">Hak Akses: Admin</p>
                 <p className="text-xs text-purple-700 mt-1">
