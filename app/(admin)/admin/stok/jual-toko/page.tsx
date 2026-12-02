@@ -222,7 +222,7 @@ export default function JualTokoPage() {
               ? "kredit"
               : paymentMethod,
         p_payment_status: paymentStatus,
-        p_notes: "Catatan Toko: " + (saleNote.trim() || "-"),
+        p_notes: saleNote.trim() || "-",
         p_member_no: memberNoVal,
         p_sap: sapVal,
         p_nik: nikVal,
