@@ -240,6 +240,20 @@ function PesananContent() {
                   <div className="border-2 border-red-500 text-red-500 font-black text-xl px-4 py-1.5 rounded-lg uppercase tracking-widest transform -rotate-12 opacity-80 bg-white shadow-sm">Belum Bayar</div>
                 )}
               </div>
+              {selectedOrderDetail.payment_proof_url && (
+                <div>
+                  <h4 className="font-bold text-gray-800 mb-2 border-b border-gray-100 pb-2">Bukti Pembayaran</h4>
+                  <a href={selectedOrderDetail.payment_proof_url} target="_blank" rel="noopener noreferrer" className="block rounded-xl border border-gray-200 bg-gray-50 p-2 hover:bg-gray-100 transition-colors">
+                    <img
+                      src={selectedOrderDetail.payment_proof_url}
+                      alt={`Bukti pembayaran ${selectedOrderDetail.order_no}`}
+                      className="w-full max-h-80 object-contain rounded-lg"
+                      referrerPolicy="no-referrer"
+                    />
+                    <span className="block text-center text-xs font-semibold text-green-700 mt-2">Lihat gambar ukuran penuh</span>
+                  </a>
+                </div>
+              )}
               <div>
                 <h4 className="font-bold text-gray-800 mb-2 border-b border-gray-100 pb-2">Daftar Produk</h4>
                 <ul className="space-y-2">
