@@ -229,12 +229,48 @@ function AdminProductsContent() {
         if (updErr) throw updErr;
         showToast("Produk pernah dibeli, otomatis dinonaktifkan.", "success");
       } else {
+        const imageUrl = productToDelete.image_url || "";
         const { error: delErr } = await supabase
           .from("products")
           .delete()
           .eq("id", productToDelete.id);
         if (delErr) throw delErr;
-        showToast("Produk berhasil dihapus permanen.", "success");
+
+        let imageCleanupMessage = "Produk berhasil dihapus permanen.";
+        const marker = "/storage/v1/object/public/products/";
+        const markerIndex = imageUrl.indexOf(marker);
+        if (markerIndex !== -1) {
+          const encodedPath = imageUrl.slice(markerIndex + marker.length).split("?")[0];
+          let imagePath = encodedPath;
+          try {
+            imagePath = decodeURIComponent(encodedPath);
+          } catch {
+            // Gunakan path asli jika URL encoding tidak valid.
+          }
+
+          const { data: otherProductRefs, error: referenceError } = await supabase
+            .from("products")
+            .select("id")
+            .eq("image_url", imageUrl)
+            .limit(1);
+
+          if (referenceError) {
+            console.error("Gagal memeriksa referensi gambar produk:", referenceError);
+            imageCleanupMessage = "Produk terhapus, tetapi gambar belum dapat diperiksa untuk dibersihkan.";
+          } else if (otherProductRefs && otherProductRefs.length > 0) {
+            imageCleanupMessage = "Produk dihapus. Gambar tetap disimpan karena masih digunakan produk lain.";
+          } else {
+            const { error: removeImageError } = await supabase.storage
+              .from("products")
+              .remove([imagePath]);
+
+            if (removeImageError) {
+              console.error("Gagal menghapus gambar produk dari Storage:", removeImageError);
+              imageCleanupMessage = "Produk terhapus, tetapi gambar gagal dihapus dari Storage.";
+            }
+          }
+        }
+        showToast(imageCleanupMessage, "success");
       }
 
       setProductToDelete(null);
