@@ -268,7 +268,6 @@ export default function JualTokoPage() {
             member_no: memberNoVal,
             sap: sapVal,
             nik: nikVal,
-            discount_note: promos,
           },
         ]);
         if (orderErr) throw orderErr;
