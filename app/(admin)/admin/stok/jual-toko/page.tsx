@@ -23,6 +23,11 @@ import {
 import LoadingScreen from "@/components/LoadingScreen";
 import { applyDiscountsToProducts } from "@/lib/discounts";
 
+function getTodayLocalDate() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+}
+
 export default function JualTokoPage() {
   const supabase = createClient();
   const { user } = useAuth();
@@ -37,6 +42,7 @@ export default function JualTokoPage() {
 
   const [saleItems, setSaleItems] = useState<any[]>([]);
   const [saleNote, setSaleNote] = useState("");
+  const [transactionDate, setTransactionDate] = useState(getTodayLocalDate());
 
   const [paymentMethod, setPaymentMethod] = useState<"cash" | "qris" | "kopocket" | "credit">(
     "cash"
@@ -50,6 +56,7 @@ export default function JualTokoPage() {
   const resetState = useCallback(() => {
     setSaleItems([]);
     setSaleNote("");
+    setTransactionDate(getTodayLocalDate());
     setPaymentMethod("cash");
     setEmployeeName("");
     setEmployeeId("");
@@ -68,14 +75,14 @@ export default function JualTokoPage() {
       ]);
 
       if (prodErr) throw prodErr;
-      setProducts(applyDiscountsToProducts(prodData || [], discData || []));
+      setProducts(applyDiscountsToProducts(prodData || [], discData || [], transactionDate));
     } catch (err: any) {
       console.error("Error fetchProducts jual-toko:", err);
       showToast("Gagal memuat produk: " + (err.message || "Error"), "error");
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [supabase, showToast, transactionDate]);
 
   useEffect(() => {
     fetchProducts();
@@ -198,6 +205,7 @@ export default function JualTokoPage() {
           qty: Number(i.qty),
           price: Number(i.price),
         })),
+        p_transaction_date: transactionDate,
       };
 
       const { error: rpcError } = await supabase.rpc(
@@ -638,6 +646,17 @@ export default function JualTokoPage() {
             )}
 
             <div>
+              <label className="text-[11px] font-bold text-gray-600 mb-1 block">
+                Tanggal Transaksi
+              </label>
+              <input
+                type="date"
+                value={transactionDate}
+                max={getTodayLocalDate()}
+                onChange={(e) => setTransactionDate(e.target.value)}
+                className="w-full text-xs p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all mb-3"
+              />
+              <p className="text-[10px] text-gray-500 -mt-2 mb-3">Diskon dihitung sesuai tanggal transaksi, bukan tanggal pencatatan.</p>
               <label className="text-[11px] font-bold text-gray-600 mb-1 block">
                 Catatan Transaksi
               </label>
