@@ -199,6 +199,8 @@ export default function AdminPesananPage() {
       if (o.fulfillment_status !== "shipped") return false;
     } else if (activeTab === "completed") {
       if (o.fulfillment_status !== "completed") return false;
+    } else if (activeTab === "cancelled") {
+      if (o.fulfillment_status !== "cancelled") return false;
     }
 
     if (searchQuery.trim()) {
@@ -310,6 +312,7 @@ export default function AdminPesananPage() {
             { id: "preparing", label: "Diproses", count: preparingCount },
             { id: "out_for_delivery", label: "Dikirim / Siap", count: deliveryCount },
             { id: "completed", label: "Selesai", count: completedCount },
+            { id: "cancelled", label: "Dibatalkan", count: orders.filter(o => o.fulfillment_status === "cancelled").length },
           ].map((tab) => (
             <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`px-4 py-2 mt-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all ${activeTab === tab.id ? "bg-[#0d631b] text-white shadow-sm" : "bg-gray-50 text-gray-600 hover:bg-gray-100"}`}>
               <span>{tab.label}</span>
