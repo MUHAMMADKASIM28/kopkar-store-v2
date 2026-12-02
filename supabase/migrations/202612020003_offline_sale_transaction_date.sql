@@ -240,7 +240,7 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.record_manual_sale_atomic(text, text, text, text, text, text, text, text, text, text, text, jsonb, date) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.record_manual_sale_atomic(text, text, text, text, text, text, text, text, text, text, text, jsonb, date) TO service_role;
+REVOKE ALL ON FUNCTION public.record_manual_sale_atomic(text, text, text, text, text, text, text, text, text, text, text, jsonb, date) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.record_manual_sale_atomic(text, text, text, text, text, text, text, text, text, text, text, jsonb, date) TO authenticated, service_role;
 
 COMMIT;
