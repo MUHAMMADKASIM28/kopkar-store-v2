@@ -2,6 +2,7 @@
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getCustomerSession } from '@/lib/auth/customer-session'
+import { randomUUID } from 'crypto'
 
 // Parameter memberId dipertahankan sementara agar pemanggil lama tidak rusak.
 // Kepemilikan selalu ditentukan dari cookie sesi yang diverifikasi server.
@@ -63,7 +64,7 @@ export async function uploadPaymentProof(
   const supabase = createAdminClient()
   const { data: order, error: orderError } = await supabase
     .from('orders')
-    .select('order_no, payment_method, payment_status, fulfillment_status')
+    .select('order_no, payment_method, payment_status, fulfillment_status, payment_proof_url')
     .eq('order_no', orderNo)
     .eq('member_id', session.memberId)
     .maybeSingle()
@@ -75,8 +76,8 @@ export async function uploadPaymentProof(
   if (order.fulfillment_status !== 'pending') {
     return { error: 'Pesanan sudah diproses dan tidak dapat mengubah bukti pembayaran.' }
   }
-  if (!['unpaid', 'rejected'].includes(order.payment_status)) {
-    return { error: order.payment_status === 'paid' ? 'Pesanan ini sudah lunas.' : 'Bukti pembayaran sedang menunggu verifikasi.' }
+  if (!['unpaid', 'rejected', 'pending_verification'].includes(order.payment_status)) {
+    return { error: order.payment_status === 'paid' ? 'Pesanan ini sudah lunas.' : 'Status pembayaran tidak mengizinkan perubahan bukti.' }
   }
 
   // Periksa signature file agar ekstensi/MIME palsu tidak langsung diterima.
@@ -93,7 +94,8 @@ export async function uploadPaymentProof(
   // Simpan bukti di root bucket dengan nama yang mudah dikenali dari nomor pesanan.
   // Karakter di luar huruf, angka, garis bawah, dan tanda hubung dibuang.
   const safeOrderNo = order.order_no.replace(/[^a-zA-Z0-9_-]/g, '')
-  const fileName = `bukti-${safeOrderNo}.${extension}`
+  // Gunakan nama unik agar bukti yang sedang diverifikasi tidak tertimpa sebelum perubahan database berhasil.
+  const fileName = `bukti-${safeOrderNo}-${randomUUID()}.${extension}`
   const { error: uploadErr } = await supabase.storage
     .from('payment-proofs')
     .upload(fileName, file, {
@@ -129,6 +131,23 @@ export async function uploadPaymentProof(
   if (dbErr || !dbData) {
     await supabase.storage.from('payment-proofs').remove([fileName])
     return { error: 'Status pesanan berubah. Muat ulang halaman lalu coba kembali.' }
+  }
+
+  // Hapus bukti sebelumnya hanya setelah URL bukti baru berhasil tersimpan.
+  if (order.payment_proof_url) {
+    try {
+      const oldUrl = new URL(order.payment_proof_url)
+      const marker = '/storage/v1/object/sign/payment-proofs/'
+      const markerIndex = oldUrl.pathname.indexOf(marker)
+      if (markerIndex >= 0) {
+        const oldPath = decodeURIComponent(oldUrl.pathname.slice(markerIndex + marker.length))
+        if (oldPath && oldPath !== fileName) {
+          await supabase.storage.from('payment-proofs').remove([oldPath])
+        }
+      }
+    } catch (cleanupError) {
+      console.error('Gagal membersihkan bukti pembayaran lama:', cleanupError)
+    }
   }
 
   return { success: true }
