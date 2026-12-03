@@ -14,6 +14,18 @@ function hashToken(token: string) {
   return createHash('sha256').update(token).digest('hex')
 }
 
+function getAuthSessionId(accessToken?: string | null): string | null {
+  if (!accessToken) return null
+  try {
+    const payload = JSON.parse(Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8'))
+    return typeof payload.session_id === 'string' && payload.session_id.length <= 64
+      ? payload.session_id
+      : null
+  } catch {
+    return null
+  }
+}
+
 export async function createAdminSession(): Promise<{ success: boolean; message?: string }> {
   const supabase = await createClient()
   const { data: authData } = await supabase.auth.getUser()
@@ -31,6 +43,12 @@ export async function createAdminSession(): Promise<{ success: boolean; message?
       success: false,
       message: 'Sesi autentikasi belum siap. Silakan coba masuk kembali.',
     }
+  }
+
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const authSessionId = getAuthSessionId(authSession?.access_token)
+  if (!authSessionId) {
+    return { success: false, message: 'Sesi autentikasi belum siap. Silakan coba masuk kembali.' }
   }
 
   const adminClient = createAdminClient()
@@ -56,6 +74,7 @@ export async function createAdminSession(): Promise<{ success: boolean; message?
     .upsert({
       user_id: user.id,
       token_hash: hashToken(token),
+      auth_session_id: authSessionId,
       created_at: now.toISOString(),
       last_activity: now.toISOString(),
       expires_at: expiresAt,
@@ -90,6 +109,13 @@ export async function getAdminSession() {
     return null
   }
 
+  const { data: { session: authSession } } = await supabase.auth.getSession()
+  const authSessionId = getAuthSessionId(authSession?.access_token)
+  if (!authSessionId) {
+    cookieStore.delete(COOKIE_NAME)
+    return null
+  }
+
   const adminClient = createAdminClient()
   const [{ data: admin }, { data: session, error }] = await Promise.all([
     adminClient
@@ -100,8 +126,9 @@ export async function getAdminSession() {
       .maybeSingle(),
     adminClient
       .from('admin_sessions')
-      .select('user_id, last_activity, expires_at')
+      .select('user_id, auth_session_id, last_activity, expires_at')
       .eq('user_id', user.id)
+      .eq('auth_session_id', authSessionId)
       .eq('token_hash', hashToken(token))
       .maybeSingle(),
   ])
