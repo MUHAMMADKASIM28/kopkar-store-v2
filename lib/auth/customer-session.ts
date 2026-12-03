@@ -10,8 +10,9 @@ export type CustomerSession = {
 }
 
 /**
- * Resolve customer identity from the HTTP-only session cookie.
- * Never accept a member ID from a browser as proof of ownership.
+ * Validate the HTTP-only cookie against the server-side session record.
+ * Every authenticated server request refreshes activity only while the
+ * session is within its 30-minute idle window and 30-day absolute lifetime.
  */
 export async function getCustomerSession(): Promise<CustomerSession | null> {
   const cookieStore = await cookies()
@@ -20,18 +21,16 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
   if (!token || token.length > 200) return null
 
   const supabase = createAdminClient()
-  const { data, error } = await supabase
-    .from('sessions')
-    .select('token, member_id, expires_at')
-    .eq('token', token)
-    .gt('expires_at', new Date().toISOString())
-    .maybeSingle()
+  const { data, error } = await supabase.rpc('touch_customer_session', {
+    p_token: token,
+  })
 
-  if (error || !data?.member_id) return null
+  const session = Array.isArray(data) ? data[0] : data
+  if (error || !session?.member_id || !session?.expires_at) return null
 
   return {
-    token: data.token,
-    memberId: data.member_id,
-    expiresAt: data.expires_at,
+    token,
+    memberId: session.member_id,
+    expiresAt: session.expires_at,
   }
 }
