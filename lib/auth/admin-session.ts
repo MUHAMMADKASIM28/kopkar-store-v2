@@ -91,14 +91,22 @@ export async function getAdminSession() {
   }
 
   const adminClient = createAdminClient()
-  const { data: session, error } = await adminClient
-    .from('admin_sessions')
-    .select('user_id, last_activity, expires_at')
-    .eq('user_id', user.id)
-    .eq('token_hash', hashToken(token))
-    .maybeSingle()
+  const [{ data: admin }, { data: session, error }] = await Promise.all([
+    adminClient
+      .from('users')
+      .select('id')
+      .eq('id', user.id)
+      .eq('role', 'admin')
+      .maybeSingle(),
+    adminClient
+      .from('admin_sessions')
+      .select('user_id, last_activity, expires_at')
+      .eq('user_id', user.id)
+      .eq('token_hash', hashToken(token))
+      .maybeSingle(),
+  ])
 
-  if (error || !session) {
+  if (!admin || error || !session) {
     cookieStore.delete(COOKIE_NAME)
     return null
   }
