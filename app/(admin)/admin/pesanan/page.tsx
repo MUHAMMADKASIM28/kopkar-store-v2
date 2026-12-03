@@ -107,7 +107,10 @@ export default function AdminPesananPage() {
       .on("broadcast", { event: "orders_changed" }, () => {
         void fetchOrders(true);
       })
-      .subscribe();
+      .subscribe((status, err) => {
+        console.info("[orders realtime][admin]", status);
+        if (err) console.error("[orders realtime][admin]", err);
+      });
 
     return () => {
       void supabase.removeChannel(channel);
