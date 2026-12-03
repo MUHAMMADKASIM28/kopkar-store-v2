@@ -8,7 +8,11 @@ import {
   useCallback,
   ReactNode,
 } from "react";
-import { getCurrentUser, logoutUser } from "@/app/actions/auth";
+import {
+  getCurrentUser,
+  logoutUser,
+  refreshCustomerActivity,
+} from "@/app/actions/auth";
 
 export type User = {
   id: string;
@@ -40,7 +44,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isLoading, setIsLoading] = useState(true);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
 
-  // Fungsi untuk sinkronisasi state dengan Cookie di server
   const refreshAuth = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -54,7 +57,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Panggil saat pertama kali aplikasi dimuat
   useEffect(() => {
     refreshAuth();
   }, [refreshAuth]);
@@ -64,7 +66,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await logoutUser();
       setUser(null);
-      // Tendang ke halaman login setelah logout
       window.location.href = "/login";
     } catch (error) {
       console.error("Gagal logout:", error);
@@ -72,6 +73,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setIsLoggingOut(false);
     }
   }, []);
+
+  // Customer idle timeout: 30 menit. Server tetap menjadi sumber validasi utama.
+  useEffect(() => {
+    if (user?.type !== "customer") return;
+
+    const idleTimeoutMs = 30 * 60 * 1000;
+    const activityPingIntervalMs = 60 * 1000;
+    let idleTimer: ReturnType<typeof setTimeout>;
+    let lastPingAt = Date.now();
+    let pingInFlight = false;
+    let disposed = false;
+
+    const resetIdleTimer = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (!disposed) void logout();
+      }, idleTimeoutMs);
+    };
+
+    const handleActivity = () => {
+      resetIdleTimer();
+
+      const now = Date.now();
+      if (now - lastPingAt < activityPingIntervalMs || pingInFlight) return;
+
+      lastPingAt = now;
+      pingInFlight = true;
+      void refreshCustomerActivity()
+        .then((isValid) => {
+          if (!disposed && !isValid) void logout();
+        })
+        .catch((error) => {
+          console.error("Gagal memperbarui aktivitas sesi customer:", error);
+        })
+        .finally(() => {
+          pingInFlight = false;
+        });
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "scroll",
+      "touchstart",
+    ];
+
+    resetIdleTimer();
+    events.forEach((event) =>
+      window.addEventListener(event, handleActivity, { passive: true })
+    );
+
+    return () => {
+      disposed = true;
+      clearTimeout(idleTimer);
+      events.forEach((event) =>
+        window.removeEventListener(event, handleActivity)
+      );
+    };
+  }, [user?.type, logout]);
 
   return (
     <AuthContext.Provider value={{ user, isLoading, isLoggingOut, logout, refreshAuth }}>
