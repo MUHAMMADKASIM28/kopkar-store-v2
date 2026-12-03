@@ -3,7 +3,7 @@ import { useEffect, useState, useCallback, Suspense } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import Link from "next/link";
-import { ChevronLeft, X, AlertTriangle, Search } from "lucide-react";
+import { ChevronLeft, X, AlertTriangle, Search, RefreshCw } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getMyOrders, cancelOrder } from "@/app/actions/order";
 import { createClient } from "@/lib/supabase/client";
@@ -14,6 +14,7 @@ function PesananContent() {
 
   const [orders, setOrders] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [activeFilter, setActiveFilter] = useState("Semua");
   const [searchQuery, setSearchQuery] = useState("");
 
@@ -37,6 +38,16 @@ function PesananContent() {
       if (!isSilent) setLoading(false);
     }
   }, [user?.id]);
+
+  const handleManualRefresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    try {
+      await fetchOrders(true);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   useEffect(() => {
     fetchOrders(false);
@@ -133,9 +144,15 @@ function PesananContent() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 pt-2 pb-12 relative">
-      <div className="mb-4 md:mb-6">
-        <h1 className="text-2xl font-bold text-gray-800 tracking-tight">Pesanan Saya</h1>
-        <p className="text-gray-500 text-sm mt-1">Pantau status pengiriman dan riwayat belanja Anda.</p>
+      <div className="mb-4 md:mb-6 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800 tracking-tight">Pesanan Saya</h1>
+          <p className="text-gray-500 text-sm mt-1">Pantau status pengiriman dan riwayat belanja Anda.</p>
+        </div>
+        <button type="button" onClick={handleManualRefresh} disabled={refreshing} className="shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl bg-white border border-gray-200 hover:bg-gray-50 text-gray-700 font-bold text-xs shadow-sm transition-all disabled:opacity-50" aria-label="Muat ulang pesanan">
+          <RefreshCw size={15} className={refreshing ? "animate-spin" : ""} />
+          Refresh
+        </button>
       </div>
 
       <div className="bg-white p-4 md:p-5 rounded-2xl shadow-sm border border-gray-100 flex flex-col gap-4 mb-6">
