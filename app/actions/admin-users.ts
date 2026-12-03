@@ -1,6 +1,6 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export async function createAdminAccount(input: {
@@ -8,17 +8,16 @@ export async function createAdminAccount(input: {
   name: string
   password: string
 }) {
-  const supabase = await createClient()
-  const { data: { user: currentUser }, error: authError } = await supabase.auth.getUser()
-
-  if (authError || !currentUser) {
+  const session = await getAdminSession()
+  if (!session) {
     return { success: false, error: 'Sesi admin tidak valid. Silakan login kembali.' }
   }
 
-  const { data: currentAdmin, error: adminCheckError } = await supabase
+  const adminClient = createAdminClient()
+  const { data: currentAdmin, error: adminCheckError } = await adminClient
     .from('users')
     .select('id')
-    .eq('id', currentUser.id)
+    .eq('id', session.userId)
     .eq('role', 'admin')
     .maybeSingle()
 
@@ -34,7 +33,6 @@ export async function createAdminAccount(input: {
     return { success: false, error: 'Nama, email, dan password minimal 8 karakter wajib diisi.' }
   }
 
-  const adminClient = createAdminClient()
   const { data, error } = await adminClient.auth.admin.createUser({
     email,
     password,
