@@ -47,6 +47,11 @@ export async function getCurrentUser() {
   return null
 }
 
+export async function refreshCustomerActivity(): Promise<boolean> {
+  const session = await getCustomerSession()
+  return Boolean(session)
+}
+
 export async function logoutUser() {
   const supabase = await createClient()
   await supabase.auth.signOut()
