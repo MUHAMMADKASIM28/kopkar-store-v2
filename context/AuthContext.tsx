@@ -13,6 +13,7 @@ import {
   logoutUser,
   refreshCustomerActivity,
 } from "@/app/actions/auth";
+import { refreshAdminActivity } from "@/app/actions/admin-auth";
 
 export type User = {
   id: string;
@@ -66,7 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await logoutUser();
       setUser(null);
-      window.location.href = "/login";
+      window.location.href = user?.type === "admin" ? "/admin/login" : "/login";
     } catch (error) {
       console.error("Gagal logout:", error);
     } finally {
@@ -106,6 +107,65 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         })
         .catch((error) => {
           console.error("Gagal memperbarui aktivitas sesi customer:", error);
+        })
+        .finally(() => {
+          pingInFlight = false;
+        });
+    };
+
+    const events: Array<keyof WindowEventMap> = [
+      "pointerdown",
+      "keydown",
+      "scroll",
+      "touchstart",
+    ];
+
+    resetIdleTimer();
+    events.forEach((event) =>
+      window.addEventListener(event, handleActivity, { passive: true })
+    );
+
+    return () => {
+      disposed = true;
+      clearTimeout(idleTimer);
+      events.forEach((event) =>
+        window.removeEventListener(event, handleActivity)
+      );
+    };
+  }, [user?.type, logout]);
+
+  // Admin idle timeout: 15 menit. Validasi server tetap menjadi sumber kebenaran.
+  useEffect(() => {
+    if (user?.type !== "admin") return;
+
+    const idleTimeoutMs = 15 * 60 * 1000;
+    const activityPingIntervalMs = 60 * 1000;
+    let idleTimer: ReturnType<typeof setTimeout>;
+    let lastPingAt = Date.now();
+    let pingInFlight = false;
+    let disposed = false;
+
+    const resetIdleTimer = () => {
+      clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (!disposed) void logout();
+      }, idleTimeoutMs);
+    };
+
+    const handleActivity = () => {
+      resetIdleTimer();
+
+      const now = Date.now();
+      if (now - lastPingAt < activityPingIntervalMs || pingInFlight) return;
+
+      lastPingAt = now;
+      pingInFlight = true;
+      void refreshAdminActivity()
+        .then((isValid) => {
+          if (!disposed && !isValid) void logout();
+        })
+        .catch((error) => {
+          console.error("Gagal memperbarui aktivitas sesi admin:", error);
         })
         .finally(() => {
           pingInFlight = false;
