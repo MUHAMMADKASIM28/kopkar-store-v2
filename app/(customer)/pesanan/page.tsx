@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ChevronLeft, X, AlertTriangle, Search } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getMyOrders, cancelOrder } from "@/app/actions/order";
+import { createClient } from "@/lib/supabase/client";
 
 function PesananContent() {
   const { user } = useAuth();
@@ -41,13 +42,22 @@ function PesananContent() {
     fetchOrders(false);
   }, [fetchOrders]);
 
-  // Auto refresh setiap 30 detik
+  // Realtime hanya memberi sinyal; data tetap dimuat melalui Server Action
+  // yang mengambil identitas dari cookie sesi customer di server.
   useEffect(() => {
     if (!user?.id) return;
-    const interval = setInterval(() => {
-      fetchOrders(true);
-    }, 30000);
-    return () => clearInterval(interval);
+
+    const supabase = createClient();
+    const channel = supabase
+      .channel("orders:updates")
+      .on("broadcast", { event: "orders_changed" }, () => {
+        void fetchOrders(true);
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }, [fetchOrders, user?.id]);
 
   const handleCancelOrder = async () => {
