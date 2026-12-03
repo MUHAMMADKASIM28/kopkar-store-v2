@@ -186,7 +186,7 @@ export default function AdminLoginPage() {
                 onClick={() => setShowPassword((current) => !current)}
                 aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
                 aria-pressed={showPassword}
-                className="absolute inset-y-0 right-0 px-4 flex items-center text-gray-500 hover:text-[#0d631b] focus:outline-none focus:ring-2 focus:ring-inset focus:ring-[#0d631b] rounded-r-xl"
+                className="absolute inset-y-0 right-0 px-4 flex items-center text-gray-500 hover:text-[#0d631b] bg-transparent border-0 shadow-none outline-none focus:outline-none focus:ring-0 focus-visible:outline-none focus-visible:ring-0 rounded-r-xl"
               >
                 {showPassword ? <EyeOff size={20} /> : <Eye size={20} />}
               </button>
