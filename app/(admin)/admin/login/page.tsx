@@ -41,19 +41,19 @@ export default function AdminLoginPage() {
         .single();
 
       if (dbError || !userData) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         throw new Error("Data user tidak ditemukan di sistem.");
       }
 
       if (userData.role !== "admin") {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         throw new Error("Akun ini tidak memiliki akses Admin.");
       }
 
       // 3. Buat sesi aplikasi server-side (satu perangkat per akun).
       const sessionResult = await establishAdminSession();
       if (!sessionResult.success) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         throw new Error(sessionResult.message || "Gagal membuat sesi admin.");
       }
 
