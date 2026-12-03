@@ -2,6 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { establishAdminSession } from "@/app/actions/admin-auth";
 
 export default function AdminLoginPage() {
   const router = useRouter();
@@ -49,7 +50,14 @@ export default function AdminLoginPage() {
         throw new Error("Akun ini tidak memiliki akses Admin.");
       }
 
-      // 3. Jika sukses, paksa reload agar Middleware mendeteksi Cookie Supabase
+      // 3. Buat sesi aplikasi server-side (satu perangkat per akun).
+      const sessionResult = await establishAdminSession();
+      if (!sessionResult.success) {
+        await supabase.auth.signOut();
+        throw new Error(sessionResult.message || "Gagal membuat sesi admin.");
+      }
+
+      // 4. Muat ulang agar server membaca cookie sesi admin.
       window.location.href = "/admin";
       
     } catch (err: any) {
