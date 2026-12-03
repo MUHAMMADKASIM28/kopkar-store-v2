@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { Image as ImageIcon, Search, Flame } from "lucide-react";
 import Link from "next/link";
 import { createClient } from "@/lib/supabase/client";
@@ -11,35 +11,42 @@ import { applyDiscountsToProducts } from "@/lib/discounts";
 const CATEGORIES = ["Semua", "Beras", "Air Galon", "Air Botol", "Air Gelas", "Telur"];
 
 export default function KatalogPage() {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Semua");
+  const [loadError, setLoadError] = useState("");
 
   
   const fetchCatalog = useCallback(async () => {
     setLoading(true);
+    setLoadError("");
 
-    const timeout = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error("Koneksi katalog terlalu lama. Silakan coba lagi.")), 15000);
-    });
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
       const request = Promise.all([
         supabase
           .from("products")
-          .select("*")
+          .select("id,name,brand,category,unit,price,stock,image_url")
           .eq("is_active", true)
           .order("name", { ascending: true }),
         supabase
           .from("discounts")
-          .select("*")
+          .select("id,name,type,value,scope,product_ids,start_date,end_date,is_active,created_at")
           .eq("is_active", true)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false }),
       ]);
+
+      const timeout = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+          () => reject(new Error("Koneksi katalog terlalu lama. Silakan coba lagi.")),
+          15000
+        );
+      });
 
       const [{ data: prodData, error: prodErr }, { data: discData, error: discErr }] =
         await Promise.race([request, timeout]);
@@ -47,17 +54,20 @@ export default function KatalogPage() {
       if (prodErr) throw prodErr;
       if (discErr) throw discErr;
 
-      setProducts(
-        applyDiscountsToProducts(prodData || [], discData || [])
-      );
+      setProducts(applyDiscountsToProducts(prodData || [], discData || []));
     } catch (err) {
       console.error("Gagal memuat katalog produk:", err);
       setProducts([]);
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Katalog gagal dimuat. Periksa koneksi internet lalu coba lagi."
+      );
     } finally {
+      if (timeoutId) clearTimeout(timeoutId);
       setLoading(false);
     }
   }, [supabase]);
-
 
   useEffect(() => {
     fetchCatalog();
@@ -113,6 +123,17 @@ export default function KatalogPage() {
 
       {loading ? (
         <LoadingScreen />
+      ) : loadError ? (
+        <div className="py-16 text-center bg-white rounded-xl border border-red-100">
+          <p className="text-red-600 font-medium mb-4">{loadError}</p>
+          <button
+            type="button"
+            onClick={fetchCatalog}
+            className="px-4 py-2 rounded-lg bg-green-700 text-white text-sm font-semibold hover:bg-green-800"
+          >
+            Coba Lagi
+          </button>
+        </div>
       ) : filteredProducts.length === 0 ? (
         <div className="py-20 text-center text-gray-500 font-medium bg-white rounded-xl border border-gray-100">
           Produk tidak ditemukan.
@@ -139,6 +160,8 @@ export default function KatalogPage() {
                         src={safeImg}
                         alt={p.name}
                         referrerPolicy="no-referrer"
+                        loading="lazy"
+                        decoding="async"
                         className="w-full h-full object-cover"
                       />
                     ) : (
@@ -194,6 +217,8 @@ export default function KatalogPage() {
                       src={safeImg}
                       alt={p.name}
                       referrerPolicy="no-referrer"
+                      loading="lazy"
+                      decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : (
