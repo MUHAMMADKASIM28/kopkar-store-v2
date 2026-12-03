@@ -10,7 +10,7 @@ export async function establishAdminSession() {
 export async function logoutAdmin() {
   await revokeAdminSession()
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: 'local' })
   return { success: true }
 }
 
