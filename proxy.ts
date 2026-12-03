@@ -25,8 +25,9 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  // Admin routes remain protected by Supabase Auth and the admin role.
+  // Admin routes require Supabase Auth, admin role, and the server-issued app-session cookie.
   if (pathname.startsWith('/admin')) {
+    const hasAdminSessionCookie = Boolean(request.cookies.get('admin_session')?.value);
     const { data: { user } } = await supabase.auth.getUser()
 
     if (pathname === '/admin/login') {
@@ -37,14 +38,14 @@ export async function proxy(request: NextRequest) {
           .eq('id', user.id)
           .single()
 
-        if (userData?.role === 'admin') {
+        if (userData?.role === 'admin' && hasAdminSessionCookie) {
           return NextResponse.redirect(new URL('/admin', request.url))
         }
       }
       return supabaseResponse
     }
 
-    if (!user) {
+    if (!user || !hasAdminSessionCookie) {
       return NextResponse.redirect(new URL('/admin/login', request.url))
     }
 
