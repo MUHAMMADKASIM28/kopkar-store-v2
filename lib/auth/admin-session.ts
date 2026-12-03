@@ -16,10 +16,21 @@ function hashToken(token: string) {
 
 export async function createAdminSession(): Promise<{ success: boolean; message?: string }> {
   const supabase = await createClient()
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  const { data: authData, error: authError } = await supabase.auth.getUser()
+  let user = authData.user
 
-  if (authError || !user) {
-    return { success: false, message: 'Sesi login tidak valid. Silakan login kembali.' }
+  // Setelah sesi idle berakhir, token Supabase pada cookie bisa sedang kedaluwarsa.
+  // Coba perbarui sekali agar login berikutnya tidak gagal hanya karena cookie lama.
+  if ((authError || !user) && !authError) {
+    const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession()
+    if (!refreshError && refreshed.user) user = refreshed.user
+  }
+
+  if (!user) {
+    return {
+      success: false,
+      message: 'Sesi autentikasi belum siap. Silakan coba masuk kembali.',
+    }
   }
 
   const adminClient = createAdminClient()
