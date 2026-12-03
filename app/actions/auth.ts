@@ -4,7 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies } from 'next/headers'
 import { getCustomerSession } from '@/lib/auth/customer-session'
-import { getAdminSession } from '@/lib/auth/admin-session'
+import { getAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
 
 export async function getCurrentUser() {
   // 1. Cek Admin (Supabase Auth)
@@ -58,6 +58,7 @@ export async function refreshCustomerActivity(): Promise<boolean> {
 }
 
 export async function logoutUser() {
+  await revokeAdminSession()
   const supabase = await createClient()
   await supabase.auth.signOut()
 
