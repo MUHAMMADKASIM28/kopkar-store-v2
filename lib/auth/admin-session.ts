@@ -31,7 +31,7 @@ export async function createAdminSession(): Promise<{ success: boolean; message?
     .maybeSingle()
 
   if (adminError || !admin) {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     return { success: false, message: 'Akun ini tidak memiliki akses Admin.' }
   }
 
