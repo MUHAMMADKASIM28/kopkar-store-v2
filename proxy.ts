@@ -1,5 +1,13 @@
+import { createHash } from 'node:crypto'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createServerClient } from '@supabase/ssr'
+import { createClient as createSupabaseClient } from '@supabase/supabase-js'
+
+const ADMIN_IDLE_TIMEOUT_MS = 15 * 60 * 1000
+
+function hashAdminToken(token: string) {
+  return createHash('sha256').update(token).digest('hex')
+}
 
 export async function proxy(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request })
@@ -25,43 +33,74 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  // Admin routes require Supabase Auth, admin role, and the server-issued app-session cookie.
+  // Validate the actual app-session token, not merely the cookie's presence.
+  // The service-role client is used only to read the private admin_sessions row.
   if (pathname.startsWith('/admin')) {
-    const hasAdminSessionCookie = Boolean(request.cookies.get('admin_session')?.value);
+    const token = request.cookies.get('admin_session')?.value
     const { data: { user } } = await supabase.auth.getUser()
 
-    if (pathname === '/admin/login') {
-      if (user) {
-        const { data: userData } = await supabase
-          .from('users')
-          .select('role')
-          .eq('id', user.id)
-          .single()
+    let isValidAdminSession = false
+    let isAdmin = false
 
-        if (userData?.role === 'admin' && hasAdminSessionCookie) {
-          return NextResponse.redirect(new URL('/admin', request.url))
+    if (user) {
+      const { data: userData } = await supabase
+        .from('users')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      isAdmin = userData?.role === 'admin'
+
+      if (isAdmin && token && /^[a-f0-9]{64}$/.test(token)) {
+        const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
+        const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+
+        if (supabaseUrl && serviceRoleKey) {
+          const adminClient = createSupabaseClient(supabaseUrl, serviceRoleKey, {
+            auth: { autoRefreshToken: false, persistSession: false },
+          })
+
+          const { data: session, error } = await adminClient
+            .from('admin_sessions')
+            .select('last_activity, expires_at')
+            .eq('user_id', user.id)
+            .eq('token_hash', hashAdminToken(token))
+            .maybeSingle()
+
+          if (!error && session) {
+            const now = Date.now()
+            const lastActivity = new Date(session.last_activity).getTime()
+            const expiresAt = new Date(session.expires_at).getTime()
+
+            isValidAdminSession =
+              Number.isFinite(lastActivity) &&
+              Number.isFinite(expiresAt) &&
+              lastActivity > now - ADMIN_IDLE_TIMEOUT_MS &&
+              expiresAt > now
+          }
         }
+      }
+    }
+
+    if (pathname === '/admin/login') {
+      if (isAdmin && isValidAdminSession) {
+        return NextResponse.redirect(new URL('/admin', request.url))
       }
       return supabaseResponse
     }
 
-    if (!user || !hasAdminSessionCookie) {
-      return NextResponse.redirect(new URL('/admin/login', request.url))
+    if (!user || !isAdmin) {
+      return NextResponse.redirect(new URL(user ? '/' : '/admin/login', request.url))
     }
 
-    const { data: userData } = await supabase
-      .from('users')
-      .select('role')
-      .eq('id', user.id)
-      .single()
-
-    if (userData?.role !== 'admin') {
-      return NextResponse.redirect(new URL('/', request.url))
+    if (!isValidAdminSession) {
+      const response = NextResponse.redirect(new URL('/admin/login', request.url))
+      response.cookies.delete('admin_session')
+      return response
     }
   }
 
-  // Cookie presence is only a routing hint. Every customer server action
-  // validates the token against the database and enforces idle/absolute expiry.
+  // Customer protected routes retain their existing cookie-presence behavior.
   const protectedCustomerRoutes = ['/keranjang', '/checkout', '/pesanan', '/profil']
   const isProtectedCustomerRoute = protectedCustomerRoutes.some(route =>
     pathname.startsWith(route)
@@ -73,8 +112,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname === '/login') {
-    // Do not redirect based on cookie presence alone: it may be expired,
-    // idle-timed-out, or revoked by a login from another device.
+    // Do not redirect based on customer cookie presence alone.
     const { data: { user } } = await supabase.auth.getUser()
     if (user) {
       const { data: userData } = await supabase
