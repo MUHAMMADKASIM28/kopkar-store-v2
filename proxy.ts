@@ -33,8 +33,6 @@ export async function proxy(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
-  // Validate the actual app-session token, not merely the cookie's presence.
-  // The service-role client is used only to read the private admin_sessions row.
   if (pathname.startsWith('/admin')) {
     const token = request.cookies.get('admin_session')?.value
     const { data: { user } } = await supabase.auth.getUser()
@@ -86,6 +84,9 @@ export async function proxy(request: NextRequest) {
       if (isAdmin && isValidAdminSession) {
         return NextResponse.redirect(new URL('/admin', request.url))
       }
+
+      // Remove cookie from an expired/replaced app session before a new login.
+      if (token) supabaseResponse.cookies.delete('admin_session')
       return supabaseResponse
     }
 
@@ -100,7 +101,6 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  // Customer protected routes retain their existing cookie-presence behavior.
   const protectedCustomerRoutes = ['/keranjang', '/checkout', '/pesanan', '/profil']
   const isProtectedCustomerRoute = protectedCustomerRoutes.some(route =>
     pathname.startsWith(route)
@@ -112,7 +112,6 @@ export async function proxy(request: NextRequest) {
   }
 
   if (pathname === '/login') {
-    // Do not redirect based on customer cookie presence alone.
     const { data: { user } } = await supabase.auth.getUser()
     if (user) {
       const { data: userData } = await supabase
