@@ -60,7 +60,7 @@ export async function refreshCustomerActivity(): Promise<boolean> {
 export async function logoutUser() {
   await revokeAdminSession()
   const supabase = await createClient()
-  await supabase.auth.signOut()
+  await supabase.auth.signOut({ scope: 'local' })
 
   const cookieStore = await cookies()
   const token = cookieStore.get('customer_session')?.value
