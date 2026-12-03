@@ -1,0 +1,145 @@
+import 'server-only'
+
+import { createHash, randomBytes } from 'node:crypto'
+import { cookies } from 'next/headers'
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+
+const COOKIE_NAME = 'admin_session'
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000
+const ABSOLUTE_TIMEOUT_MS = 12 * 60 * 60 * 1000
+const TOUCH_INTERVAL_MS = 60 * 1000
+
+function hashToken(token: string) {
+  return createHash('sha256').update(token).digest('hex')
+}
+
+export async function createAdminSession(): Promise<{ success: boolean; message?: string }> {
+  const supabase = await createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+
+  if (authError || !user) {
+    return { success: false, message: 'Sesi login tidak valid. Silakan login kembali.' }
+  }
+
+  const adminClient = createAdminClient()
+  const { data: admin, error: adminError } = await adminClient
+    .from('users')
+    .select('id, role')
+    .eq('id', user.id)
+    .eq('role', 'admin')
+    .maybeSingle()
+
+  if (adminError || !admin) {
+    await supabase.auth.signOut()
+    return { success: false, message: 'Akun ini tidak memiliki akses Admin.' }
+  }
+
+  const token = randomBytes(32).toString('hex')
+  const now = new Date()
+  const expiresAt = new Date(now.getTime() + ABSOLUTE_TIMEOUT_MS).toISOString()
+  const cookieStore = await cookies()
+
+  const { error: insertError } = await adminClient
+    .from('admin_sessions')
+    .upsert({
+      user_id: user.id,
+      token_hash: hashToken(token),
+      created_at: now.toISOString(),
+      last_activity: now.toISOString(),
+      expires_at: expiresAt,
+      user_agent: null,
+    }, { onConflict: 'user_id' })
+
+  if (insertError) {
+    console.error('Gagal membuat sesi admin:', insertError)
+    return { success: false, message: 'Gagal membuat sesi admin. Silakan coba lagi.' }
+  }
+
+  cookieStore.set(COOKIE_NAME, token, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'lax',
+    path: '/',
+    maxAge: ABSOLUTE_TIMEOUT_MS / 1000,
+  })
+
+  return { success: true }
+}
+
+export async function getAdminSession() {
+  const cookieStore = await cookies()
+  const token = cookieStore.get(COOKIE_NAME)?.value
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return null
+
+  const supabase = await createClient()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError || !user) {
+    cookieStore.delete(COOKIE_NAME)
+    return null
+  }
+
+  const adminClient = createAdminClient()
+  const { data: session, error } = await adminClient
+    .from('admin_sessions')
+    .select('user_id, last_activity, expires_at')
+    .eq('user_id', user.id)
+    .eq('token_hash', hashToken(token))
+    .maybeSingle()
+
+  if (error || !session) {
+    cookieStore.delete(COOKIE_NAME)
+    return null
+  }
+
+  const now = Date.now()
+  const lastActivity = new Date(session.last_activity).getTime()
+  const expiresAt = new Date(session.expires_at).getTime()
+
+  if (
+    !Number.isFinite(lastActivity) ||
+    !Number.isFinite(expiresAt) ||
+    expiresAt <= now ||
+    lastActivity <= now - IDLE_TIMEOUT_MS
+  ) {
+    await adminClient.from('admin_sessions').delete().eq('user_id', user.id).eq('token_hash', hashToken(token))
+    cookieStore.delete(COOKIE_NAME)
+    return null
+  }
+
+  if (now - lastActivity >= TOUCH_INTERVAL_MS) {
+    const { error: touchError } = await adminClient
+      .from('admin_sessions')
+      .update({ last_activity: new Date(now).toISOString() })
+      .eq('user_id', user.id)
+      .eq('token_hash', hashToken(token))
+      .gt('expires_at', new Date(now).toISOString())
+
+    if (touchError) {
+      console.error('Gagal memperbarui aktivitas sesi admin:', touchError)
+      return null
+    }
+  }
+
+  return { userId: user.id }
+}
+
+export async function revokeAdminSession() {
+  const cookieStore = await cookies()
+  const token = cookieStore.get(COOKIE_NAME)?.value
+
+  if (token && /^[a-f0-9]{64}$/.test(token)) {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (user) {
+      const adminClient = createAdminClient()
+      await adminClient
+        .from('admin_sessions')
+        .delete()
+        .eq('user_id', user.id)
+        .eq('token_hash', hashToken(token))
+    }
+  }
+
+  cookieStore.delete(COOKIE_NAME)
+}
