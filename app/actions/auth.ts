@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies } from 'next/headers'
 import { getCustomerSession } from '@/lib/auth/customer-session'
+import { getAdminSession } from '@/lib/auth/admin-session'
 
 export async function getCurrentUser() {
   // 1. Cek Admin (Supabase Auth)
@@ -11,6 +12,9 @@ export async function getCurrentUser() {
   const { data: { user } } = await supabase.auth.getUser()
 
   if (user) {
+    const adminSession = await getAdminSession()
+    if (adminSession) {
+
     const { data: adminData } = await supabase
       .from('users')
       .select('id, email, name, role')
@@ -19,6 +23,7 @@ export async function getCurrentUser() {
       .single()
 
     if (adminData) return { ...adminData, type: 'admin' }
+    }
   }
 
   // 2. Cek Customer melalui helper sesi terpusat
