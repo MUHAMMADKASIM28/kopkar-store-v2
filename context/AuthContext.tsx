@@ -73,7 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoggingOut(false);
     }
-  }, []);
+  }, [user?.type]);
 
   // Customer idle timeout: 30 menit. Server tetap menjadi sumber validasi utama.
   useEffect(() => {
