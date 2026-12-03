@@ -35,7 +35,7 @@ function DetailProdukContent() {
     try {
       const { data: prodData, error: prodErr } = await supabase
         .from("products")
-        .select("*")
+        .select("id,name,brand,category,unit,price,stock,image_url,description")
         .eq("id", productId)
         .maybeSingle();
 
@@ -51,7 +51,7 @@ function DetailProdukContent() {
       try {
         const { data: discData, error: discErr } = await supabase
           .from("discounts")
-          .select("*")
+          .select("id,name,type,value,scope,product_ids,start_date,end_date,is_active,created_at")
           .eq("is_active", true)
           .order("created_at", { ascending: false })
           .order("id", { ascending: false });
