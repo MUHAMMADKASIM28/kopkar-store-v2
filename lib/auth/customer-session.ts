@@ -11,8 +11,8 @@ export type CustomerSession = {
 
 /**
  * Validate the HTTP-only cookie against the server-side session record.
- * Every authenticated server request refreshes activity only while the
- * session is within its 30-minute idle window and 30-day absolute lifetime.
+ * Refresh activity only while the session is within its idle and absolute
+ * expiry windows. A confirmed revoked/expired session clears its stale cookie.
  */
 export async function getCustomerSession(): Promise<CustomerSession | null> {
   const cookieStore = await cookies()
@@ -25,8 +25,18 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
     p_token: token,
   })
 
+  if (error) {
+    console.error('Gagal memvalidasi sesi customer:', error)
+    return null
+  }
+
   const session = Array.isArray(data) ? data[0] : data
-  if (error || !session?.member_id || !session?.expires_at) return null
+  if (!session?.member_id || !session?.expires_at) {
+    // Only clear the cookie when the database successfully confirms that
+    // the token is no longer a valid active session.
+    cookieStore.delete('customer_session')
+    return null
+  }
 
   return {
     token,
