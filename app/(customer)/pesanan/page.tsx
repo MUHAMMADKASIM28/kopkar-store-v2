@@ -53,7 +53,10 @@ function PesananContent() {
       .on("broadcast", { event: "orders_changed" }, () => {
         void fetchOrders(true);
       })
-      .subscribe();
+      .subscribe((status, err) => {
+        console.info("[orders realtime][customer]", status);
+        if (err) console.error("[orders realtime][customer]", err);
+      });
 
     return () => {
       void supabase.removeChannel(channel);
