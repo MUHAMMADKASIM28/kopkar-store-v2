@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
+import { createClient } from "@/lib/supabase/client";
 
 function exportOrdersToCSV(rows: any[], filename: string) {
   if (!rows || rows.length === 0) return;
@@ -95,6 +96,22 @@ export default function AdminPesananPage() {
 
   useEffect(() => {
     fetchOrders(false);
+  }, [fetchOrders]);
+
+  // Terima sinyal perubahan pesanan, lalu ambil ulang data melalui Server Action
+  // agar pemeriksaan sesi admin tetap berjalan dan payload Realtime tidak membuka data.
+  useEffect(() => {
+    const supabase = createClient();
+    const channel = supabase
+      .channel("orders:updates")
+      .on("broadcast", { event: "orders_changed" }, () => {
+        void fetchOrders(true);
+      })
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
   }, [fetchOrders]);
 
   const openOrderDetail = async (order: any) => {
