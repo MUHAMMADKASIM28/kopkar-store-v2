@@ -32,13 +32,6 @@ function normalizeProductIds(raw: DiscountRule["product_ids"]): string[] {
   return [];
 }
 
-function discountTargetsProduct(discount: DiscountRule, productId: string) {
-  if (discount.scope === "all") return true;
-  const ids = normalizeProductIds(discount.product_ids);
-  if (!discount.scope && (ids.length === 0 || ids.includes("ALL"))) return true;
-  return ids.includes(productId);
-}
-
 function isDiscountValid(discount: DiscountRule, date: string) {
   if (!discount.is_active) return false;
   if (discount.start_date && date < discount.start_date.slice(0, 10)) return false;
