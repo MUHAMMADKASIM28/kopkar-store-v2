@@ -1,11 +1,9 @@
 "use client";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { establishAdminSession } from "@/app/actions/admin-auth";
 
 export default function AdminLoginPage() {
-  const router = useRouter();
   const supabase = createClient();
 
   const [email, setEmail] = useState("");
@@ -16,7 +14,7 @@ export default function AdminLoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
-    
+
     setLoading(true);
     setError("");
 
@@ -37,29 +35,37 @@ export default function AdminLoginPage() {
       const { data: userData, error: dbError } = await supabase
         .from("users")
         .select("role")
-        .eq("id", authData.user.id) // Lebih aman dan cepat pakai ID
+        .eq("id", authData.user.id)
         .single();
 
       if (dbError || !userData) {
-        await supabase.auth.signOut({ scope: 'local' });
+        await supabase.auth.signOut({ scope: "local" });
         throw new Error("Data user tidak ditemukan di sistem.");
       }
 
       if (userData.role !== "admin") {
-        await supabase.auth.signOut({ scope: 'local' });
+        await supabase.auth.signOut({ scope: "local" });
         throw new Error("Akun ini tidak memiliki akses Admin.");
       }
 
-      // 3. Buat sesi aplikasi server-side (satu perangkat per akun).
+      // 3. Pastikan sesi browser sudah tersimpan dan dapat diverifikasi.
+      // getUser() memberi kesempatan storage/cookie Supabase selesai diperbarui
+      // sebelum Server Action membaca sesi dari request cookie.
+      const { data: verifiedData, error: verifyError } = await supabase.auth.getUser();
+      if (verifyError || !verifiedData.user || verifiedData.user.id !== authData.user.id) {
+        await supabase.auth.signOut({ scope: "local" });
+        throw new Error("Sesi login belum siap. Silakan coba masuk kembali.");
+      }
+
+      // 4. Buat sesi aplikasi server-side (satu perangkat per akun).
       const sessionResult = await establishAdminSession();
       if (!sessionResult.success) {
-        await supabase.auth.signOut({ scope: 'local' });
+        await supabase.auth.signOut({ scope: "local" });
         throw new Error(sessionResult.message || "Gagal membuat sesi admin.");
       }
 
-      // 4. Muat ulang agar server membaca cookie sesi admin.
+      // 5. Muat ulang agar server membaca cookie sesi admin.
       window.location.href = "/admin";
-      
     } catch (err: any) {
       setError(err?.message || "Gagal login. Periksa Email dan Password.");
       setLoading(false);
@@ -69,7 +75,6 @@ export default function AdminLoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f9f9ff] p-4">
       <div className="bg-white p-6 md:p-8 rounded-3xl shadow-xl w-full max-w-md border border-gray-100">
-        
         <div className="text-center mb-8 flex flex-col items-center">
           <img
             src="/logo.png"
@@ -121,7 +126,7 @@ export default function AdminLoginPage() {
             className="w-full bg-[#0d631b] hover:bg-[#2e7d32] text-white font-bold py-3.5 rounded-xl transition-all shadow-md disabled:opacity-70 mt-2 flex justify-center items-center"
           >
             {loading ? (
-               <><span className="animate-spin border-2 border-white border-t-transparent rounded-full w-4 h-4 mr-2"></span> Memeriksa...</>
+              <><span className="animate-spin border-2 border-white border-t-transparent rounded-full w-4 h-4 mr-2"></span> Memeriksa...</>
             ) : "Masuk"}
           </button>
         </form>
