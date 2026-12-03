@@ -1,6 +1,6 @@
 'use server'
 
-import { createAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
+import { createAdminSession, getAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
 import { createClient } from '@/lib/supabase/server'
 
 export async function establishAdminSession() {
@@ -12,4 +12,9 @@ export async function logoutAdmin() {
   const supabase = await createClient()
   await supabase.auth.signOut()
   return { success: true }
+}
+
+export async function refreshAdminActivity(): Promise<boolean> {
+  const session = await getAdminSession()
+  return Boolean(session)
 }
