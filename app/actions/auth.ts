@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies } from 'next/headers'
+import { getCustomerSession } from '@/lib/auth/customer-session'
 
 export async function getCurrentUser() {
   // 1. Cek Admin (Supabase Auth)
@@ -14,40 +15,31 @@ export async function getCurrentUser() {
       .from('users')
       .select('id, email, name, role')
       .eq('id', user.id)
+      .eq('role', 'admin')
       .single()
-    
-    if (adminData) {
-      return { ...adminData, type: 'admin' }
-    }
+
+    if (adminData) return { ...adminData, type: 'admin' }
   }
 
-    // 2. Cek Customer (Custom Cookie)
-  const cookieStore = await cookies()
-  const token = cookieStore.get('customer_session')?.value
-
-  if (token) {
+  // 2. Cek Customer melalui helper sesi terpusat
+  const customerSession = await getCustomerSession()
+  if (customerSession) {
     const adminClient = createAdminClient()
-    const { data: session } = await adminClient
-      .from('sessions')
-      .select('member_id, expires_at, members(id, nama, no_anggota, unit_kerja, bulan_tahun_masuk)')
-      .eq('token', token)
-      .single()
+    const { data: member } = await adminClient
+      .from('members')
+      .select('id, nama, no_anggota, unit_kerja, bulan_tahun_masuk')
+      .eq('id', customerSession.memberId)
+      .maybeSingle()
 
-    // Cek apakah sesi masih valid (belum expired)
-    if (session && new Date(session.expires_at) > new Date()) {
-      // 👇 TAMBAHKAN BARIS INI UNTUK MEMAKSA TYPESCRIPT MENGENALI OBJEKNYA
-      const member = session.members as any 
-
-      if (member) {
-        return { 
-          id: member.id, 
-          name: member.nama, 
-          no_anggota: member.no_anggota,
-          unit_kerja: member.unit_kerja,
-          bulan_tahun_masuk: member.bulan_tahun_masuk,
-          role: 'customer',
-          type: 'customer' 
-        }
+    if (member) {
+      return {
+        id: member.id,
+        name: member.nama,
+        no_anggota: member.no_anggota,
+        unit_kerja: member.unit_kerja,
+        bulan_tahun_masuk: member.bulan_tahun_masuk,
+        role: 'customer',
+        type: 'customer',
       }
     }
   }
@@ -57,11 +49,8 @@ export async function getCurrentUser() {
 
 export async function logoutUser() {
   const supabase = await createClient()
-  
-  // Logout Admin
   await supabase.auth.signOut()
 
-  // Logout Customer
   const cookieStore = await cookies()
   const token = cookieStore.get('customer_session')?.value
 
