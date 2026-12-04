@@ -4,7 +4,7 @@ import { useToast } from "@/context/ToastContext";
 import { useAuth } from "@/context/AuthContext";
 import { X, UploadCloud, Loader2 } from "lucide-react";
 import { getSafeImageUrl } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
+import { adminMutate, adminStorageUpload, adminStorageRemove } from "@/app/actions/admin-data";
 import CustomSelect from "@/components/ui/CustomSelect";
 
 const getProductStoragePath = (imageUrl: string | null | undefined) => {
@@ -34,7 +34,6 @@ export default function ProductFormModal({
   const { showToast } = useToast();
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const supabase = createClient();
 
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<any>({
@@ -117,22 +116,9 @@ export default function ProductFormModal({
           .toString(36)
           .substring(2, 7)}.${fileExt}`;
 
-        const { error: uploadError } = await supabase.storage
-          .from("products")
-          .upload(fileName, imageFile, {
-            cacheControl: "3600",
-            upsert: false,
-          });
-
-        if (uploadError) {
-          throw new Error("Gagal upload gambar: " + uploadError.message);
-        }
-
-        const { data: publicUrlData } = supabase.storage
-          .from("products")
-          .getPublicUrl(fileName);
-
-        finalImageUrl = publicUrlData.publicUrl;
+        const uploaded = await adminStorageUpload("products", fileName, imageFile);
+        if (!uploaded.success || !uploaded.publicUrl) throw new Error(uploaded.error || "Gagal upload gambar.");
+        finalImageUrl = uploaded.publicUrl;
         uploadedFilePath = fileName;
       }
 
@@ -151,10 +137,9 @@ export default function ProductFormModal({
 
       if (formData.id) {
         const oldStock = Number(initialData?.stock || 0);
-        const { error } = await supabase
-          .from("products")
-          .update(payload)
-          .eq("id", formData.id);
+        const { error } = await adminMutate("products", "update", {
+          payload, filters: [{ column: "id", op: "eq", value: formData.id }],
+        });
 
         if (error) throw error;
 
@@ -162,20 +147,20 @@ export default function ProductFormModal({
         if (imageFile) {
           const oldImagePath = getProductStoragePath(initialData?.image_url);
           if (oldImagePath && oldImagePath !== uploadedFilePath) {
-            const { data: otherProductRefs, error: referenceError } = await supabase
-              .from("products")
-              .select("id")
-              .eq("image_url", initialData.image_url)
-              .neq("id", formData.id)
-              .limit(1);
+            const { data: otherProductRefs, error: referenceError } = await adminSelect("products", {
+              columns: "id",
+              filters: [
+                { column: "image_url", op: "eq", value: initialData.image_url },
+                { column: "id", op: "neq", value: formData.id },
+              ],
+              limit: 1,
+            });
 
             if (referenceError) {
               console.error("Gagal memeriksa referensi gambar produk lama:", referenceError);
               oldImageCleanupFailed = true;
             } else if (!otherProductRefs || otherProductRefs.length === 0) {
-              const { error: removeOldError } = await supabase.storage
-                .from("products")
-                .remove([oldImagePath]);
+              const { error: removeOldError } = await adminStorageRemove("products", [oldImagePath]);
 
               if (removeOldError) {
                 console.error("Gagal menghapus gambar produk lama:", removeOldError);
@@ -187,8 +172,8 @@ export default function ProductFormModal({
 
         const diff = newStock - oldStock;
         if (diff !== 0) {
-          await supabase.from("stock_movements").insert([
-            {
+          const { error: movementError } = await adminMutate("stock_movements", "insert", {
+            payload: [{
               product_id: formData.id,
               product_name: payload.name,
               stock_before: oldStock,
@@ -197,8 +182,9 @@ export default function ProductFormModal({
               balance_after: newStock,
               note: "Koreksi/Restock Manual Admin",
               user_email: adminEmail,
-            },
-          ]);
+            }],
+          });
+          if (movementError) throw new Error(movementError.message);
         }
 
         showToast(
@@ -209,15 +195,15 @@ export default function ProductFormModal({
         );
       } else {
         const newId = "P" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        const { error } = await supabase
-          .from("products")
-          .insert([{ id: newId, ...payload }]);
+        const { error } = await adminMutate("products", "insert", {
+          payload: [{ id: newId, ...payload }],
+        });
 
         if (error) throw error;
 
         if (newStock > 0) {
-          await supabase.from("stock_movements").insert([
-            {
+          const { error: movementError } = await adminMutate("stock_movements", "insert", {
+            payload: [{
               product_id: newId,
               product_name: payload.name,
               stock_before: 0,
@@ -226,8 +212,9 @@ export default function ProductFormModal({
               balance_after: newStock,
               note: "Produk Baru Ditambahkan",
               user_email: adminEmail,
-            },
-          ]);
+            }],
+          });
+          if (movementError) throw new Error(movementError.message);
         }
 
         showToast("Produk berhasil ditambahkan", "success");
@@ -236,9 +223,7 @@ export default function ProductFormModal({
       onSuccess();
     } catch (err: any) {
       if (uploadedFilePath) {
-        const { error: cleanupError } = await supabase.storage
-          .from("products")
-          .remove([uploadedFilePath]);
+        const { error: cleanupError } = await adminStorageRemove("products", [uploadedFilePath]);
         if (cleanupError) {
           console.error("Gagal membersihkan gambar produk baru setelah penyimpanan gagal:", cleanupError);
         }
