@@ -3,7 +3,6 @@
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { randomBytes } from 'node:crypto'
-import { createClient } from '@/lib/supabase/server'
 
 const ADMIN_TABLES = new Set([
   'orders',
@@ -215,8 +214,7 @@ export async function recordManualSale(input: Record<string, unknown>) {
       .maybeSingle()
     if (adminError || !admin) throw new Error('Akun Admin tidak dapat diverifikasi.')
 
-    const client = await createClient()
-    const { data, error } = await client.rpc('record_manual_sale_atomic', {
+    const { data, error } = await adminClient.rpc('record_manual_sale_atomic', {
       ...input,
       p_admin_email: admin.email,
     } as any)
