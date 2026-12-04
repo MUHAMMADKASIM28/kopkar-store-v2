@@ -289,7 +289,7 @@ BEGIN
     '',
     'g'
   );
-  IF pg_catalog.position('is_admin_user' IN v_definition) > 0 THEN
+  IF position('is_admin_user' IN v_definition) > 0 THEN
     RAISE EXCEPTION 'Tidak dapat menghapus guard Supabase Auth dari admin_update_order';
   END IF;
   EXECUTE v_definition;
