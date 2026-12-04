@@ -67,8 +67,13 @@ export async function proxy(request: NextRequest) {
     }
   }
 
-  if (isCustomerProtectedRoute && !request.cookies.get('customer_session')?.value) {
-    return NextResponse.redirect(new URL('/login', request.url))
+  if (isCustomerProtectedRoute) {
+    const customerToken = request.cookies.get('customer_session')?.value
+    const customerClaims = customerToken ? verifyAppJwt(customerToken, 'kopkar-customer') : null
+    const legacyCustomerToken = Boolean(customerToken && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(customerToken))
+    if (!customerClaims && !legacyCustomerToken) {
+      return NextResponse.redirect(new URL('/login', request.url))
+    }
   }
 
   if (pathname === '/login' && validAdmin) {
