@@ -2,7 +2,6 @@
 
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 
 async function getAdminIdentity() {
   const session = await getAdminSession()
@@ -68,10 +67,9 @@ export async function recordAdminStoreSale(input: {
     return { success: false, error: 'Nama dan nomor anggota wajib diisi untuk transaksi kredit.' }
   }
 
-  // Preserve the database function's is_admin_user() authorization check using
-  // the current authenticated Admin cookie; prices are recalculated in SQL.
-  const supabase = await createClient()
-  const { error } = await supabase.rpc('record_manual_sale_atomic', {
+  // The Server Action has already validated the standalone Admin JWT/session.
+  // The service-role-only RPC recalculates prices and applies stock changes atomically.
+  const { error } = await createAdminClient().rpc('record_manual_sale_atomic', {
     p_order_no: orderNo,
     p_user_email: 'toko@offline.local',
     p_user_name: customerName || 'Pelanggan Toko',
