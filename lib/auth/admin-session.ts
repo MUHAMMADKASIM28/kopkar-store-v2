@@ -46,7 +46,7 @@ export async function createAdminSession(userId: string): Promise<{ success: boo
     .upsert({
       user_id: admin.id,
       token_hash: hashToken(token),
-      auth_session_id: null,
+      auth_session_id: sid,
       created_at: now.toISOString(),
       last_activity: now.toISOString(),
       expires_at: expiresAt,
@@ -88,7 +88,7 @@ export async function getAdminSession() {
   ] = await Promise.all([
     adminClient.from('users').select('id').eq('id', claims.sub).eq('role', 'admin').maybeSingle(),
     adminClient.from('admin_sessions')
-      .select('user_id, token_hash, last_activity, expires_at')
+      .select('user_id, auth_session_id, token_hash, last_activity, expires_at')
       .eq('user_id', claims.sub)
       .eq('token_hash', tokenHash)
       .maybeSingle(),
@@ -99,7 +99,7 @@ export async function getAdminSession() {
     throw new Error('Tidak dapat memverifikasi sesi admin karena koneksi database terganggu.')
   }
 
-  if (!admin || !session || session.user_id !== claims.sub || session.token_hash !== tokenHash) {
+  if (!admin || !session || session.user_id !== claims.sub || session.auth_session_id !== claims.sid || session.token_hash !== tokenHash) {
     cookieStore.delete(COOKIE_NAME)
     return null
   }
