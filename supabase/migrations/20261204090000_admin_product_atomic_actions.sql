@@ -84,9 +84,9 @@ BEGIN
 END;
 $function$;
 
-REVOKE ALL ON FUNCTION public.admin_save_product_atomic(text,text,text,text,integer,integer,text,text,boolean,text)
+REVOKE ALL ON FUNCTION public.admin_save_product_atomic(text,text,text,text,text,integer,integer,text,text,boolean,text)
   FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.admin_save_product_atomic(text,text,text,text,integer,integer,text,text,boolean,text)
+GRANT EXECUTE ON FUNCTION public.admin_save_product_atomic(text,text,text,text,text,integer,integer,text,text,boolean,text)
   TO service_role;
 
 CREATE OR REPLACE FUNCTION public.admin_delete_product_atomic(p_product_id text)
