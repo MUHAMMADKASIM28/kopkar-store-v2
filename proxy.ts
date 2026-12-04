@@ -35,14 +35,16 @@ export async function proxy(request: NextRequest) {
 
   if (pathname.startsWith('/admin')) {
     const token = request.cookies.get('admin_session')?.value
-    const { data: { user }, error: authError } = await supabase.auth.getUser()
+    const { data: { user: authUser }, error: authError } = await supabase.auth.getUser()
 
-    // A transport failure is not proof of an invalid login. Let the request
-    // continue; protected Server Actions still verify the admin session.
-    if (authError) {
+    // A missing Supabase Auth session is expected for visitors and customers.
+    // Other auth errors may be transient; do not treat them as proof of logout.
+    if (authError && authError.name !== 'AuthSessionMissingError') {
       console.error('Proxy gagal memverifikasi autentikasi admin:', authError)
       return supabaseResponse
     }
+
+    const user = authError?.name === 'AuthSessionMissingError' ? null : authUser
 
     let isValidAdminSession = false
     let isAdmin = false
