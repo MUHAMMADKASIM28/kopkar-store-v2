@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies, headers } from 'next/headers'
 import { isIP } from 'node:net'
+import { createHash, randomBytes } from 'node:crypto'
 
 export async function loginMember(formData: { no_ang: string, sap: string, nik: string }) {
   const no_ang = formData.no_ang?.trim() ?? ''
@@ -48,12 +49,13 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
   }
 
   // Token acak baru menggantikan seluruh sesi customer pada akun ini.
-  const token = crypto.randomUUID()
+  const token = randomBytes(32).toString('hex')
+  const tokenHash = createHash('sha256').update(token).digest('hex')
   const userAgent = requestHeaders.get('user-agent')
 
   const { error: sessionError } = await supabase.rpc('create_customer_session', {
     p_member_id: member.id,
-    p_token: token,
+    p_token: tokenHash,
     p_user_agent: userAgent,
   })
 
