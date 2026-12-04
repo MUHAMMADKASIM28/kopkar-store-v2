@@ -132,7 +132,7 @@ export async function deleteAdminProduct(productId: string) {
     const { data, error } = await db.rpc('admin_delete_product_atomic', { p_product_id: productId })
     if (error) throw error
     const result = Array.isArray(data) ? data[0] : data
-    if (result?.image_path) await db.storage.from('products').remove([result.image_path])
+    if (result?.image_path && result?.image_url) { const { data: refs, error: refError } = await db.from('products').select('id').eq('image_url', result.image_url).limit(1); if (!refError && (!refs || refs.length === 0)) await db.storage.from('products').remove([result.image_path]); }
     return { success: true, message: result?.message || 'Produk berhasil diproses.' }
   } catch (error) {
     console.error('deleteAdminProduct:', error)
