@@ -3,6 +3,7 @@
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
+import { attachPaymentProofUrls } from '@/lib/supabase/payment-proof'
 
 async function requireActiveAdmin() {
   const session = await getAdminSession()
@@ -27,7 +28,7 @@ export async function getAdminOrders() {
     .order('created_at', { ascending: false })
 
   if (error) return { success: false, error: 'Gagal memuat pesanan.' }
-  return { success: true, data: data || [] }
+  return { success: true, data: await attachPaymentProofUrls(data || []) }
 }
 
 export async function getAdminOrderItems(orderNo: string) {
