@@ -132,7 +132,16 @@ export default function AdminDiscounts() {
         return showToast("Pilih minimal satu produk atau Semua Produk", "error");
       }
 
-      const payload = {
+      const payload: {
+        name: string;
+        type: "percent" | "fixed";
+        value: number;
+        scope: "all" | "selected_products";
+        product_ids: string[] | null;
+        start_date: string | null;
+        end_date: string | null;
+        is_active: boolean;
+      } = {
         name: String(formData.name || "").trim(),
         type: formData.type === "fixed" ? "fixed" : "percent",
         value: numericValue,
