@@ -33,7 +33,7 @@ function UsersContent() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchUsers();
