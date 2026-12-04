@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
+import { getAdminDiscountData, saveAdminDiscount, deleteAdminDiscount } from "@/app/actions/admin-discounts";
 import { Plus, Edit, Trash2, X, AlertTriangle, Tag, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import CustomSelect from "@/components/ui/CustomSelect";
@@ -38,7 +38,6 @@ function getDiscountStatus(discount: any) {
 }
 
 export default function AdminDiscounts() {
-  const supabase = createClient();
   const { showToast } = useToast();
 
   const [discounts, setDiscounts] = useState<any[]>([]);
@@ -63,34 +62,28 @@ export default function AdminDiscounts() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, price, is_active")
-        .order("name", { ascending: true });
-
-      if (error) throw error;
-      setProducts(data || []);
+      const result = await getAdminDiscountData();
+      if (!result.success) throw new Error(result.error || "Gagal memuat produk.");
+      setProducts(result.products || []);
+      setDiscounts(result.discounts || []);
     } catch (err) {
       console.error("Gagal memuat produk untuk diskon:", err);
     }
-  }, [supabase]);
+  }, []);
 
   const fetchDiscounts = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("discounts")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setDiscounts(data || []);
+      const result = await getAdminDiscountData();
+      if (!result.success) throw new Error(result.error || "Gagal memuat diskon.");
+      setDiscounts(result.discounts || []);
+      setProducts(result.products || []);
     } catch (err: any) {
       showToast(err.message || "Gagal memuat diskon", "error");
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchDiscounts();
@@ -139,7 +132,16 @@ export default function AdminDiscounts() {
         return showToast("Pilih minimal satu produk atau Semua Produk", "error");
       }
 
-      const payload = {
+      const payload: {
+        name: string;
+        type: "percent" | "fixed";
+        value: number;
+        scope: "all" | "selected_products";
+        product_ids: string[] | null;
+        start_date: string | null;
+        end_date: string | null;
+        is_active: boolean;
+      } = {
         name: String(formData.name || "").trim(),
         type: formData.type === "fixed" ? "fixed" : "percent",
         value: numericValue,
@@ -150,23 +152,12 @@ export default function AdminDiscounts() {
         is_active: Boolean(formData.is_active),
       };
 
-      if (formData.id) {
-        const { error } = await supabase
-          .from("discounts")
-          .update(payload)
-          .eq("id", formData.id);
-
-        if (error) throw error;
-        showToast("Diskon berhasil diperbarui", "success");
-      } else {
-        const newId = `DISC-${Date.now()}`;
-        const { error } = await supabase
-          .from("discounts")
-          .insert([{ id: newId, ...payload }]);
-
-        if (error) throw error;
-        showToast("Diskon berhasil disimpan", "success");
-      }
+      const result = await saveAdminDiscount({
+        id: formData.id || null,
+        ...payload,
+      });
+      if (!result.success) throw new Error(result.error || "Gagal menyimpan diskon.");
+      showToast(formData.id ? "Diskon berhasil diperbarui" : "Diskon berhasil disimpan", "success");
 
       setIsModalOpen(false);
       await fetchDiscounts();
@@ -181,24 +172,14 @@ export default function AdminDiscounts() {
     if (!deleteTarget || isDeleting) return;
     setIsDeleting(true);
     try {
-      // Preserve promotions referenced by historical order snapshots.
-      const [{ data: usedItems, error: itemCheckError }, { data: usedOrders, error: orderCheckError }] =
-        await Promise.all([
-          supabase.from("order_items").select("order_no").eq("discount_id", deleteTarget.id).limit(1),
-          supabase.from("orders").select("order_no").eq("discount_id", deleteTarget.id).limit(1),
-        ]);
-      if (itemCheckError) throw itemCheckError;
-      if (orderCheckError) throw orderCheckError;
-      const hasHistory = (usedItems?.length || 0) > 0 || (usedOrders?.length || 0) > 0;
-      if (hasHistory) {
-        const { error } = await supabase.from("discounts").update({ is_active: false }).eq("id", deleteTarget.id);
-        if (error) throw error;
-        showToast("Promo sudah digunakan dalam transaksi. Promo dinonaktifkan agar riwayat transaksi tetap aman.", "success");
-      } else {
-        const { error } = await supabase.from("discounts").delete().eq("id", deleteTarget.id);
-        if (error) throw error;
-        showToast("Diskon berhasil dihapus", "success");
-      }
+      const result = await deleteAdminDiscount(String(deleteTarget.id));
+      if (!result.success) throw new Error(result.error || "Gagal menghapus diskon.");
+      showToast(
+        result.deactivated
+          ? "Promo sudah digunakan dalam transaksi. Promo dinonaktifkan agar riwayat transaksi tetap aman."
+          : "Diskon berhasil dihapus",
+        "success"
+      );
       setDeleteTarget(null);
       await fetchDiscounts();
     } catch (err: any) {

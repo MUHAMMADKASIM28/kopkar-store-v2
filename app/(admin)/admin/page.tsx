@@ -9,11 +9,10 @@ import {
   CalendarRange,
 } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { getAdminDashboardOrders } from "@/app/actions/admin-dashboard";
 import LoadingScreen from "@/components/LoadingScreen";
 
 export default function AdminDashboard() {
-  const supabase = createClient();
 
   const [orders, setOrders] = useState<any[]>([]);
   const [stats, setStats] = useState<any>({
@@ -32,20 +31,11 @@ export default function AdminDashboard() {
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: recentOrders, error: recentErr } = await supabase
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(5);
-
-      if (recentErr) throw recentErr;
-      setOrders(recentOrders || []);
-
-      const { data: allOrders, error: allErr } = await supabase
-        .from("orders")
-        .select("total, fulfillment_status, payment_status, created_at");
-
-      if (allErr) throw allErr;
+      const result = await getAdminDashboardOrders();
+      if (!result.success) throw new Error(result.error || "Gagal memuat dashboard.");
+      const recentOrders = result.recentOrders || [];
+      const allOrders = result.allOrders || [];
+      setOrders(recentOrders);
 
       if (allOrders) {
         const currentTime = new Date();
@@ -105,7 +95,7 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchDashboardData();

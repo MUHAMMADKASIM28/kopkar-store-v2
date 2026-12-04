@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { getCustomerSession } from '@/lib/auth/customer-session'
 import { randomUUID } from 'crypto'
+import { attachPaymentProofSignedUrl, getPaymentProofPath } from '@/lib/storage/payment-proof'
 
 // Parameter memberId dipertahankan sementara agar pemanggil lama tidak rusak.
 // Kepemilikan selalu ditentukan dari cookie sesi yang diverifikasi server.
@@ -21,7 +22,7 @@ export async function getMyOrders(_untrustedMemberId?: string) {
     console.error('Gagal ambil pesanan:', error)
     return []
   }
-  return data || []
+  return Promise.all((data || []).map(attachPaymentProofSignedUrl))
 }
 
 export async function getOrderByNo(orderNo: string, _untrustedMemberId?: string) {
@@ -40,7 +41,7 @@ export async function getOrderByNo(orderNo: string, _untrustedMemberId?: string)
     console.error('Gagal mengambil detail pesanan:', error)
     return null
   }
-  return data
+  return data ? attachPaymentProofSignedUrl(data) : null
 }
 
 export async function uploadPaymentProof(
@@ -106,19 +107,11 @@ export async function uploadPaymentProof(
 
   if (uploadErr) return { error: 'Gagal mengunggah bukti pembayaran.' }
 
-  const { data: signedData, error: signErr } = await supabase.storage
-    .from('payment-proofs')
-    .createSignedUrl(fileName, 60 * 60 * 24 * 365)
-
-  if (signErr || !signedData?.signedUrl) {
-    await supabase.storage.from('payment-proofs').remove([fileName])
-    return { error: 'Gagal menyiapkan bukti pembayaran.' }
-  }
-
+  // Simpan path objek, bukan signed URL berumur panjang.
   const { data: dbData, error: dbErr } = await supabase
     .from('orders')
     .update({
-      payment_proof_url: signedData.signedUrl,
+      payment_proof_url: fileName,
       payment_status: 'pending_verification'
     })
     .eq('order_no', orderNo)
@@ -134,20 +127,10 @@ export async function uploadPaymentProof(
   }
 
   // Hapus bukti sebelumnya hanya setelah URL bukti baru berhasil tersimpan.
-  if (order.payment_proof_url) {
-    try {
-      const oldUrl = new URL(order.payment_proof_url)
-      const marker = '/storage/v1/object/sign/payment-proofs/'
-      const markerIndex = oldUrl.pathname.indexOf(marker)
-      if (markerIndex >= 0) {
-        const oldPath = decodeURIComponent(oldUrl.pathname.slice(markerIndex + marker.length))
-        if (oldPath && oldPath !== fileName) {
-          await supabase.storage.from('payment-proofs').remove([oldPath])
-        }
-      }
-    } catch (cleanupError) {
-      console.error('Gagal membersihkan bukti pembayaran lama:', cleanupError)
-    }
+  const oldPath = getPaymentProofPath(order.payment_proof_url)
+  if (oldPath && oldPath !== fileName) {
+    const { error: cleanupError } = await supabase.storage.from('payment-proofs').remove([oldPath])
+    if (cleanupError) console.error('Gagal membersihkan bukti pembayaran lama:', cleanupError)
   }
 
   return { success: true }

@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
 import Link from "next/link";
 import {
   Plus,
@@ -20,6 +19,7 @@ import ProductDetailModal from "./components/ProductDetailModal";
 import ProductFormModal from "./components/ProductFormModal";
 import { getSafeImageUrl } from "@/lib/utils";
 import LoadingScreen from "@/components/LoadingScreen";
+import { getAdminProducts, exportAdminProducts, deleteAdminProduct } from "@/app/actions/admin-products";
 
 function exportProductsToExcelCSV(rows: any[], filename: string) {
   if (!rows || rows.length === 0) return;
@@ -64,7 +64,6 @@ function exportProductsToExcelCSV(rows: any[], filename: string) {
 }
 
 function AdminProductsContent() {
-  const supabase = createClient();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -118,57 +117,17 @@ function AdminProductsContent() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      let query = supabase.from("products").select("*", { count: "exact" });
-
-      if (searchQuery) {
-        query = query.or(
-          `name.ilike.%${searchQuery}%,brand.ilike.%${searchQuery}%,category.ilike.%${searchQuery}%`
-        );
-      }
-      if (statusFilter !== "Semua") {
-        query = query.eq("is_active", statusFilter === "Aktif");
-      }
-
-      const from = (page - 1) * limit;
-      const to = from + limit - 1;
-
-      query = query.order("name", { ascending: true }).range(from, to);
-
-      const { data, count, error } = await query;
-      if (error) throw error;
-
-      setProducts(data || []);
-      setTotal(count || 0);
-
-      const { data: allStats, error: statsError } = await supabase
-        .from("products")
-        .select("is_active, stock, price");
-
-      if (statsError) throw statsError;
-
-      if (allStats) {
-        const activeCount = allStats.filter((p) => p.is_active).length;
-        const inactiveCount = allStats.filter((p) => !p.is_active).length;
-        const lowStockCount = allStats.filter((p) => Number(p.stock) <= 5).length;
-        const valSum = allStats.reduce(
-          (sum, p) => sum + (Number(p.price) || 0) * (Number(p.stock) || 0),
-          0
-        );
-
-        setProductStats({
-          total: allStats.length,
-          active: activeCount,
-          inactive: inactiveCount,
-          lowStock: lowStockCount,
-          totalValue: valSum,
-        });
-      }
+      const result = await getAdminProducts({ page, limit, search: searchQuery, status: statusFilter });
+      if (!result.success) throw new Error(result.error || "Gagal memuat produk.");
+      setProducts(result.products || []);
+      setTotal(result.total || 0);
+      setProductStats(result.stats || { total: 0, active: 0, inactive: 0, lowStock: 0, totalValue: 0 });
     } catch (err: any) {
       showToast(err.message || "Gagal memuat produk", "error");
     } finally {
       setLoading(false);
     }
-  }, [supabase, page, searchQuery, statusFilter, showToast]);
+  }, [page, searchQuery, statusFilter, showToast]);
 
   useEffect(() => {
     fetchProducts();
@@ -178,30 +137,21 @@ function AdminProductsContent() {
     if (isExporting) return;
     setIsExporting(true);
     try {
-      const { data, error } = await supabase.from("products").select("*").order("name");
-      if (error) throw error;
-
-      if (!data || data.length === 0) {
+      const result = await exportAdminProducts();
+      if (!result.success) throw new Error(result.error || "Gagal ekspor produk.");
+      const data = result.products || [];
+      if (data.length === 0) {
         showToast("Tidak ada data untuk diekspor", "info");
         return;
       }
-
       const waktuLaporan = new Date().toLocaleString("id-ID");
-      const formattedRows = data.map((p) => ({
-        waktu_laporan: waktuLaporan,
-        id_produk: p.id || "",
-        nama_produk: p.name || "",
-        merek: p.brand || "",
-        kategori: p.category || "",
-        harga: Number(p.price) || 0,
-        stok: Number(p.stock) || 0,
-        satuan: p.unit || "",
-        status: p.is_active ? "Aktif" : "Nonaktif",
+      const formattedRows = data.map((p: any) => ({
+        waktu_laporan: waktuLaporan, id_produk: p.id || "", nama_produk: p.name || "",
+        merek: p.brand || "", kategori: p.category || "", harga: Number(p.price) || 0,
+        stok: Number(p.stock) || 0, satuan: p.unit || "", status: p.is_active ? "Aktif" : "Nonaktif",
       }));
-
       const todayStr = new Date().toISOString().split("T")[0];
       exportProductsToExcelCSV(formattedRows, `Data_Produk_${todayStr}`);
-
       showToast("Data produk berhasil diekspor.", "success");
     } catch (err: any) {
       showToast("Gagal ekspor: " + err.message, "error");
@@ -214,65 +164,9 @@ function AdminProductsContent() {
     if (!productToDelete || isDeleting) return;
     setIsDeleting(true);
     try {
-      const { count, error: countErr } = await supabase
-        .from("order_items")
-        .select("*", { count: "exact", head: true })
-        .eq("product_id", productToDelete.id);
-
-      if (countErr) throw countErr;
-
-      if (count && count > 0) {
-        const { error: updErr } = await supabase
-          .from("products")
-          .update({ is_active: false, updated_at: new Date().toISOString() })
-          .eq("id", productToDelete.id);
-        if (updErr) throw updErr;
-        showToast("Produk pernah dibeli, otomatis dinonaktifkan.", "success");
-      } else {
-        const imageUrl = productToDelete.image_url || "";
-        const { error: delErr } = await supabase
-          .from("products")
-          .delete()
-          .eq("id", productToDelete.id);
-        if (delErr) throw delErr;
-
-        let imageCleanupMessage = "Produk berhasil dihapus permanen.";
-        const marker = "/storage/v1/object/public/products/";
-        const markerIndex = imageUrl.indexOf(marker);
-        if (markerIndex !== -1) {
-          const encodedPath = imageUrl.slice(markerIndex + marker.length).split("?")[0];
-          let imagePath = encodedPath;
-          try {
-            imagePath = decodeURIComponent(encodedPath);
-          } catch {
-            // Gunakan path asli jika URL encoding tidak valid.
-          }
-
-          const { data: otherProductRefs, error: referenceError } = await supabase
-            .from("products")
-            .select("id")
-            .eq("image_url", imageUrl)
-            .limit(1);
-
-          if (referenceError) {
-            console.error("Gagal memeriksa referensi gambar produk:", referenceError);
-            imageCleanupMessage = "Produk terhapus, tetapi gambar belum dapat diperiksa untuk dibersihkan.";
-          } else if (otherProductRefs && otherProductRefs.length > 0) {
-            imageCleanupMessage = "Produk dihapus. Gambar tetap disimpan karena masih digunakan produk lain.";
-          } else {
-            const { error: removeImageError } = await supabase.storage
-              .from("products")
-              .remove([imagePath]);
-
-            if (removeImageError) {
-              console.error("Gagal menghapus gambar produk dari Storage:", removeImageError);
-              imageCleanupMessage = "Produk terhapus, tetapi gambar gagal dihapus dari Storage.";
-            }
-          }
-        }
-        showToast(imageCleanupMessage, "success");
-      }
-
+      const result = await deleteAdminProduct(String(productToDelete.id));
+      if (!result.success) throw new Error(result.error || "Gagal menghapus produk.");
+      showToast(result.message || "Produk berhasil diproses.", "success");
       setProductToDelete(null);
       await fetchProducts();
     } catch (err: any) {

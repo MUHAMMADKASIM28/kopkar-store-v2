@@ -2,8 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/context/ToastContext";
 import { useRouter, usePathname } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/context/AuthContext";
+import { getAdminStoreSaleData, recordAdminStoreSale } from "@/app/actions/admin-store-sale";
 import {
   ChevronLeft,
   Store,
@@ -29,8 +28,6 @@ function getTodayLocalDate() {
 }
 
 export default function JualTokoPage() {
-  const supabase = createClient();
-  const { user } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -69,20 +66,16 @@ export default function JualTokoPage() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const [{ data: prodData, error: prodErr }, { data: discData }] = await Promise.all([
-        supabase.from("products").select("*").eq("is_active", true).order("name"),
-        supabase.from("discounts").select("*").eq("is_active", true),
-      ]);
-
-      if (prodErr) throw prodErr;
-      setProducts(applyDiscountsToProducts(prodData || [], discData || [], transactionDate));
+      const result = await getAdminStoreSaleData();
+      if (!result.success) throw new Error(result.error || "Gagal memuat produk.");
+      setProducts(applyDiscountsToProducts(result.products || [], result.discounts || [], transactionDate));
     } catch (err: any) {
       console.error("Error fetchProducts jual-toko:", err);
       showToast("Gagal memuat produk: " + (err.message || "Error"), "error");
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast, transactionDate]);
+  }, [showToast, transactionDate]);
 
   useEffect(() => {
     fetchProducts();
@@ -199,7 +192,7 @@ export default function JualTokoPage() {
         p_sap: sapVal,
         p_nik: nikVal,
         p_discount_note: promos,
-        p_admin_email: user?.email || "admin",
+        p_admin_email: "",
         p_items: saleItems.map((i) => ({
           product_id: i.product_id,
           qty: Number(i.qty),
@@ -208,98 +201,21 @@ export default function JualTokoPage() {
         p_transaction_date: transactionDate,
       };
 
-      const { error: rpcError } = await supabase.rpc(
-        "record_manual_sale_atomic",
-        rpcParams
-      );
+      const result = await recordAdminStoreSale({
+        orderNo,
+        paymentMethod: rpcParams.p_payment_method,
+        notes: rpcParams.p_notes,
+        customerName,
+        memberNo: memberNoVal,
+        sap: sapVal,
+        nik: nikVal,
+        discountNote: promos,
+        items: rpcParams.p_items,
+        transactionDate,
+      });
 
-      if (rpcError) {
-        const missingRpc =
-          rpcError.code === "PGRST202" ||
-          String(rpcError.message || "")
-            .toLowerCase()
-            .includes("record_manual_sale_atomic");
-
-        if (!missingRpc) {
-          throw rpcError;
-        }
-
-        const grandSubtotal = saleItems.reduce(
-          (sum, i) => sum + Number(i.price) * Number(i.qty),
-          0
-        );
-        const grandDiscount = saleItems.reduce(
-          (sum, i) => sum + Math.max(0, Number(i.price) - Number(i.discount_price || i.price)) * Number(i.qty),
-          0
-        );
-        const grandTotal = grandSubtotal - grandDiscount;
-
-        const { error: orderErr } = await supabase.from("orders").insert([
-          {
-            order_no: orderNo,
-            user_email: "toko@offline.local",
-            user_name: customerName,
-            fulfillment_type: "store",
-            payment_method: rpcParams.p_payment_method,
-            payment_status: paymentStatus,
-            fulfillment_status: "completed",
-            subtotal: grandSubtotal,
-            discount_amount: grandDiscount,
-            discount_id: Array.from(new Set(saleItems.map((i) => i.discount_id).filter(Boolean))).length === 1
-              ? saleItems.find((i) => i.discount_id)?.discount_id || null
-              : null,
-            total: grandTotal,
-            address: "Toko",
-            notes: rpcParams.p_notes,
-            member_no: memberNoVal,
-            sap: sapVal,
-            nik: nikVal,
-          },
-        ]);
-        if (orderErr) throw orderErr;
-
-        const orderItemsPayload = saleItems.map((i) => ({
-          order_no: orderNo,
-          product_id: i.product_id,
-          product_name: i.product_name,
-          unit: i.unit,
-          price: Number(i.price),
-          qty: Number(i.qty),
-          subtotal: Number(i.price) * Number(i.qty),
-          discount_id: i.discount_id || null,
-          discount_name: i.discount_name || null,
-          discount_amount: Math.max(0, Number(i.price) - Number(i.discount_price || i.price)) * Number(i.qty),
-        }));
-
-        const { error: itemsErr } = await supabase
-          .from("order_items")
-          .insert(orderItemsPayload);
-        if (itemsErr) throw itemsErr;
-
-        for (const item of saleItems) {
-          const currentProd = products.find((p) => p.id === item.product_id);
-          const stockBefore = Number(currentProd?.stock ?? item.maxStock ?? 0);
-          const balanceAfter = Math.max(0, stockBefore - Number(item.qty));
-
-          const { error: updProdErr } = await supabase
-            .from("products")
-            .update({ stock: balanceAfter, updated_at: new Date().toISOString() })
-            .eq("id", item.product_id);
-          if (updProdErr) throw updProdErr;
-
-          await supabase.from("stock_movements").insert([
-            {
-              product_id: item.product_id,
-              product_name: item.product_name,
-              stock_before: stockBefore,
-              type: "sale",
-              qty_change: -Number(item.qty),
-              balance_after: balanceAfter,
-              note: `Penjualan Toko ${orderNo}`,
-              user_email: user?.email || "admin",
-            },
-          ]);
-        }
+      if (!result.success) {
+        throw new Error(result.error || "Transaksi toko gagal disimpan.");
       }
 
       showToast(
