@@ -3,7 +3,8 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies, headers } from 'next/headers'
 import { isIP } from 'node:net'
-import { createHash, randomBytes } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { signAppJwt } from '@/lib/auth/jwt'
 
 export async function loginMember(formData: { no_ang: string, sap: string, nik: string }) {
   const no_ang = formData.no_ang?.trim() ?? ''
@@ -49,7 +50,16 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
   }
 
   // Token acak baru menggantikan seluruh sesi customer pada akun ini.
-  const token = randomBytes(32).toString('hex')
+  const nowSeconds = Math.floor(Date.now() / 1000)
+  const token = signAppJwt({
+    sub: member.id,
+    role: 'customer',
+    sid: randomUUID(),
+    iat: nowSeconds,
+    exp: nowSeconds + 30 * 24 * 60 * 60,
+    iss: 'kopkar-store',
+    aud: 'kopkar-customer',
+  })
   const tokenHash = createHash('sha256').update(token).digest('hex')
   const userAgent = requestHeaders.get('user-agent')
 
