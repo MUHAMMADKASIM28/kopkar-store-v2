@@ -2,8 +2,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useToast } from "@/context/ToastContext";
 import { useRouter, usePathname } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/context/AuthContext";
+import { getAdminStoreSaleData, recordAdminStoreSale } from "@/app/actions/admin-store-sale";
 import {
   ChevronLeft,
   Store,
@@ -29,8 +28,6 @@ function getTodayLocalDate() {
 }
 
 export default function JualTokoPage() {
-  const supabase = createClient();
-  const { user } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
   const pathname = usePathname();
@@ -69,20 +66,16 @@ export default function JualTokoPage() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      const [{ data: prodData, error: prodErr }, { data: discData }] = await Promise.all([
-        supabase.from("products").select("*").eq("is_active", true).order("name"),
-        supabase.from("discounts").select("*").eq("is_active", true),
-      ]);
-
-      if (prodErr) throw prodErr;
-      setProducts(applyDiscountsToProducts(prodData || [], discData || [], transactionDate));
+      const result = await getAdminStoreSaleData();
+      if (!result.success) throw new Error(result.error || "Gagal memuat produk.");
+      setProducts(applyDiscountsToProducts(result.products || [], result.discounts || [], transactionDate));
     } catch (err: any) {
       console.error("Error fetchProducts jual-toko:", err);
       showToast("Gagal memuat produk: " + (err.message || "Error"), "error");
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast, transactionDate]);
+  }, [showToast, transactionDate]);
 
   useEffect(() => {
     fetchProducts();
@@ -199,7 +192,7 @@ export default function JualTokoPage() {
         p_sap: sapVal,
         p_nik: nikVal,
         p_discount_note: promos,
-        p_admin_email: user?.email || "admin",
+        p_admin_email: "",
         p_items: saleItems.map((i) => ({
           product_id: i.product_id,
           qty: Number(i.qty),
@@ -208,20 +201,21 @@ export default function JualTokoPage() {
         p_transaction_date: transactionDate,
       };
 
-      const { error: rpcError } = await supabase.rpc(
-        "record_manual_sale_atomic",
-        rpcParams
-      );
+      const result = await recordAdminStoreSale({
+        orderNo,
+        paymentMethod: rpcParams.p_payment_method,
+        notes: rpcParams.p_notes,
+        customerName,
+        memberNo: memberNoVal,
+        sap: sapVal,
+        nik: nikVal,
+        discountNote: promos,
+        items: rpcParams.p_items,
+        transactionDate,
+      });
 
-      if (rpcError) {
-        // Do not fall back to separate browser writes: order, order_items,
-        // product stock and stock_movements must commit atomically in the RPC.
-        console.error("RPC record_manual_sale_atomic gagal:", rpcError)
-        throw new Error(
-          rpcError.code === "PGRST202"
-            ? "Fungsi transaksi aman belum tersedia. Hubungi administrator; transaksi tidak disimpan."
-            : rpcError.message || "Transaksi toko gagal disimpan."
-        )
+      if (!result.success) {
+        throw new Error(result.error || "Transaksi toko gagal disimpan.");
       }
 
       showToast(
