@@ -26,8 +26,9 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
   }
 
   const supabase = createAdminClient()
-  const { data, error } = await supabase.rpc('touch_customer_session', {
-    p_token: hashAppToken(token),
+  const { data, error } = await supabase.rpc('touch_customer_jwt_session', {
+    p_token_hash: hashAppToken(token),
+    p_session_id: claims.sid,
   })
 
   if (error) {
