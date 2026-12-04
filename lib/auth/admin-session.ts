@@ -104,7 +104,11 @@ export async function getAdminSession() {
 
   const supabase = await createClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
+  if (authError) {
+    console.error('Gagal memverifikasi autentikasi admin:', authError)
+    throw new Error('Tidak dapat memverifikasi sesi admin karena koneksi Supabase terganggu.')
+  }
+  if (!user) {
     cookieStore.delete(COOKIE_NAME)
     return null
   }
@@ -117,7 +121,10 @@ export async function getAdminSession() {
   }
 
   const adminClient = createAdminClient()
-  const [{ data: admin }, { data: session, error }] = await Promise.all([
+  const [
+    { data: admin, error: adminError },
+    { data: session, error: sessionError },
+  ] = await Promise.all([
     adminClient
       .from('users')
       .select('id')
@@ -133,7 +140,12 @@ export async function getAdminSession() {
       .maybeSingle(),
   ])
 
-  if (!admin || error || !session) {
+  if (adminError || sessionError) {
+    console.error('Gagal memeriksa sesi admin di database:', adminError || sessionError)
+    throw new Error('Tidak dapat memverifikasi sesi admin karena koneksi database terganggu.')
+  }
+
+  if (!admin || !session) {
     cookieStore.delete(COOKIE_NAME)
     return null
   }
@@ -162,8 +174,10 @@ export async function getAdminSession() {
       .gt('expires_at', new Date(now).toISOString())
 
     if (touchError) {
+      // Keep the session valid for this request; retry activity update next time.
+      // A failed heartbeat must not be treated as a revoked/expired session.
       console.error('Gagal memperbarui aktivitas sesi admin:', touchError)
-      return null
+      throw new Error('Tidak dapat memperbarui aktivitas sesi admin karena koneksi database terganggu.')
     }
   }
 
