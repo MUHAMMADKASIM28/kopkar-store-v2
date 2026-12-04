@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
+import { adminSelect, adminMutate } from "@/app/actions/admin-data";
 import { Plus, Edit, Trash2, X, AlertTriangle, Tag, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import CustomSelect from "@/components/ui/CustomSelect";
@@ -38,7 +38,6 @@ function getDiscountStatus(discount: any) {
 }
 
 export default function AdminDiscounts() {
-  const supabase = createClient();
   const { showToast } = useToast();
 
   const [discounts, setDiscounts] = useState<any[]>([]);
@@ -63,25 +62,23 @@ export default function AdminDiscounts() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, price, is_active")
-        .order("name", { ascending: true });
+      const { data, error } = await adminSelect("products", {
+        columns: "id, name, price, is_active", orderBy: "name", ascending: true,
+      });
 
       if (error) throw error;
       setProducts(data || []);
     } catch (err) {
       console.error("Gagal memuat produk untuk diskon:", err);
     }
-  }, [supabase]);
+  }, []);
 
   const fetchDiscounts = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("discounts")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const { data, error } = await adminSelect("discounts", {
+        columns: "*", orderBy: "created_at", ascending: false,
+      });
 
       if (error) throw error;
       setDiscounts(data || []);
@@ -90,7 +87,7 @@ export default function AdminDiscounts() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchDiscounts();
@@ -151,18 +148,17 @@ export default function AdminDiscounts() {
       };
 
       if (formData.id) {
-        const { error } = await supabase
-          .from("discounts")
-          .update(payload)
-          .eq("id", formData.id);
+        const { error } = await adminMutate("discounts", "update", {
+          payload, filters: [{ column: "id", op: "eq", value: formData.id }],
+        });
 
         if (error) throw error;
         showToast("Diskon berhasil diperbarui", "success");
       } else {
         const newId = `DISC-${Date.now()}`;
-        const { error } = await supabase
-          .from("discounts")
-          .insert([{ id: newId, ...payload }]);
+        const { error } = await adminMutate("discounts", "insert", {
+          payload: [{ id: newId, ...payload }],
+        });
 
         if (error) throw error;
         showToast("Diskon berhasil disimpan", "success");
@@ -184,18 +180,27 @@ export default function AdminDiscounts() {
       // Preserve promotions referenced by historical order snapshots.
       const [{ data: usedItems, error: itemCheckError }, { data: usedOrders, error: orderCheckError }] =
         await Promise.all([
-          supabase.from("order_items").select("order_no").eq("discount_id", deleteTarget.id).limit(1),
-          supabase.from("orders").select("order_no").eq("discount_id", deleteTarget.id).limit(1),
+          adminSelect("order_items", {
+            columns: "order_no", filters: [{ column: "discount_id", op: "eq", value: deleteTarget.id }], limit: 1,
+          }),
+          adminSelect("orders", {
+            columns: "order_no", filters: [{ column: "discount_id", op: "eq", value: deleteTarget.id }], limit: 1,
+          }),
         ]);
       if (itemCheckError) throw itemCheckError;
       if (orderCheckError) throw orderCheckError;
       const hasHistory = (usedItems?.length || 0) > 0 || (usedOrders?.length || 0) > 0;
       if (hasHistory) {
-        const { error } = await supabase.from("discounts").update({ is_active: false }).eq("id", deleteTarget.id);
+        const { error } = await adminMutate("discounts", "update", {
+          payload: { is_active: false },
+          filters: [{ column: "id", op: "eq", value: deleteTarget.id }],
+        });
         if (error) throw error;
         showToast("Promo sudah digunakan dalam transaksi. Promo dinonaktifkan agar riwayat transaksi tetap aman.", "success");
       } else {
-        const { error } = await supabase.from("discounts").delete().eq("id", deleteTarget.id);
+        const { error } = await adminMutate("discounts", "delete", {
+          filters: [{ column: "id", op: "eq", value: deleteTarget.id }],
+        });
         if (error) throw error;
         showToast("Diskon berhasil dihapus", "success");
       }
