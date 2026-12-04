@@ -248,15 +248,15 @@ function UsersContent() {
                   <input
                     required
                     type="password"
-                    minLength={8}
+                    minLength={12}
                     autoComplete="new-password"
                     value={formData.password}
                     onChange={(e) => setFormData({ ...formData, password: e.target.value })}
                     className="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl focus:ring-2 focus:ring-green-500 outline-none"
-                    placeholder="Minimal 8 karakter"
+                    placeholder="Minimal 12 karakter"
                   />
                   <p className="text-xs text-gray-500 mt-1">
-                    Password ini digunakan admin baru untuk login pertama kali.
+                    Gunakan password kuat minimal 12 karakter untuk akun admin baru.
                   </p>
                 </div>
               )}
