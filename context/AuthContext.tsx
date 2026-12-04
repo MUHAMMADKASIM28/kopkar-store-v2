@@ -51,8 +51,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const activeUser = await getCurrentUser();
       setUser(activeUser as User);
     } catch (err) {
+      // Keep the last known user during temporary network failures.
+      // A confirmed invalid/revoked session still returns null from the server.
       console.error("Gagal mendapatkan sesi:", err);
-      setUser(null);
     } finally {
       setIsLoading(false);
     }
