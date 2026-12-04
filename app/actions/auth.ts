@@ -58,6 +58,11 @@ export async function refreshCustomerActivity(): Promise<boolean> {
 export async function logoutUser() {
   await revokeAdminSession()
   const cookieStore = await cookies()
+  for (const cookie of cookieStore.getAll()) {
+    if (cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token')) {
+      cookieStore.delete(cookie.name)
+    }
+  }
   const token = cookieStore.get('customer_session')?.value
   if (token) {
     const adminClient = createAdminClient()
