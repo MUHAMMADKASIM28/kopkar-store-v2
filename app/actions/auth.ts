@@ -3,6 +3,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies } from 'next/headers'
+import { createHash } from 'node:crypto'
 import { getCustomerSession } from '@/lib/auth/customer-session'
 import { getAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
 
@@ -83,7 +84,10 @@ export async function logoutUser() {
 
   if (token) {
     const adminClient = createAdminClient()
-    await adminClient.from('sessions').delete().eq('token', token)
+    const sessionToken = /^[a-f0-9]{64}$/.test(token)
+      ? createHash('sha256').update(token).digest('hex')
+      : token // UUID-shaped legacy sessions remain revocable during migration.
+    await adminClient.from('sessions').delete().eq('token', sessionToken)
     cookieStore.delete('customer_session')
   }
 }
