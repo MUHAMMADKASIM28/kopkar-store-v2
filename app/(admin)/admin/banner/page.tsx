@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
+import { adminSelect, adminMutate, adminStorageUpload, adminStorageRemove } from "@/app/actions/admin-data";
 import { Plus, Edit, Trash2, X, AlertTriangle, Image as ImageIcon, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
@@ -23,7 +23,6 @@ const getBannerStoragePath = (imageUrl: string | null | undefined) => {
 };
 
 export default function AdminBanners() {
-  const supabase = createClient();
   const { showToast } = useToast();
 
   const [banners, setBanners] = useState<any[]>([]);
@@ -52,25 +51,19 @@ export default function AdminBanners() {
 
   const fetchProducts = useCallback(async () => {
     try {
-      const { data, error } = await supabase
-        .from("products")
-        .select("id, name, is_active")
-        .order("name", { ascending: true });
+      const { data, error } = await adminSelect("products", { columns: "id, name, is_active", orderBy: "name" });
 
       if (error) throw error;
       setProducts(data || []);
     } catch (err) {
       console.error("Gagal load produk:", err);
     }
-  }, [supabase]);
+  }, []);
 
   const fetchBanners = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("banners")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const { data, error } = await adminSelect("banners", { columns: "*", orderBy: "created_at", ascending: false });
 
       if (error) throw error;
       setBanners(data || []);
@@ -79,7 +72,7 @@ export default function AdminBanners() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchBanners();
@@ -134,22 +127,9 @@ export default function AdminBanners() {
           .toString(36)
           .substring(2, 7)}.${ext}`;
 
-        const { error: uploadErr } = await supabase.storage
-          .from("banners")
-          .upload(filePath, imageFile, {
-            cacheControl: "3600",
-            upsert: false,
-          });
-
-        if (uploadErr) {
-          throw new Error("Gagal upload gambar banner: " + uploadErr.message);
-        }
-
-        const { data: pubData } = supabase.storage
-          .from("banners")
-          .getPublicUrl(filePath);
-
-        finalImageUrl = pubData.publicUrl;
+        const uploaded = await adminStorageUpload("banners", filePath, imageFile);
+        if (!uploaded.success || !uploaded.publicUrl) throw new Error(uploaded.error || "Gagal upload gambar banner.");
+        finalImageUrl = uploaded.publicUrl;
         uploadedFilePath = filePath;
       }
 
@@ -165,29 +145,28 @@ export default function AdminBanners() {
           ? getBannerStoragePath(formData.image_url)
           : null;
 
-        const { error } = await supabase
-          .from("banners")
-          .update(payload)
-          .eq("id", formData.id);
+        const { error } = await adminMutate("banners", "update", {
+          payload, filters: [{ column: "id", op: "eq", value: formData.id }],
+        });
 
         if (error) throw error;
 
         let oldImageCleanupFailed = false;
         if (oldImagePath && oldImagePath !== uploadedFilePath) {
-          const { data: otherBannerRefs, error: referenceError } = await supabase
-            .from("banners")
-            .select("id")
-            .eq("image_url", formData.image_url)
-            .neq("id", formData.id)
-            .limit(1);
+          const { data: otherBannerRefs, error: referenceError } = await adminSelect("banners", {
+            columns: "id",
+            filters: [
+              { column: "image_url", op: "eq", value: formData.image_url },
+              { column: "id", op: "neq", value: formData.id },
+            ],
+            limit: 1,
+          });
 
           if (referenceError) {
             console.error("Gagal memeriksa referensi gambar banner lama:", referenceError);
             oldImageCleanupFailed = true;
           } else if (!otherBannerRefs || otherBannerRefs.length === 0) {
-            const { error: removeOldError } = await supabase.storage
-              .from("banners")
-              .remove([oldImagePath]);
+            const { error: removeOldError } = await adminStorageRemove("banners", [oldImagePath]);
 
             if (removeOldError) {
               console.error("Gagal menghapus gambar banner lama:", removeOldError);
@@ -204,9 +183,9 @@ export default function AdminBanners() {
         );
       } else {
         const newId = `BNR-${Date.now()}`;
-        const { error } = await supabase
-          .from("banners")
-          .insert([{ id: newId, ...payload }]);
+        const { error } = await adminMutate("banners", "insert", {
+          payload: [{ id: newId, ...payload }],
+        });
 
         if (error) throw error;
         showToast("Banner berhasil disimpan", "success");
@@ -217,9 +196,7 @@ export default function AdminBanners() {
       await fetchBanners();
     } catch (err: any) {
       if (typeof uploadedFilePath !== "undefined" && uploadedFilePath) {
-        const { error: cleanupError } = await supabase.storage
-          .from("banners")
-          .remove([uploadedFilePath]);
+        const { error: cleanupError } = await adminStorageRemove("banners", [uploadedFilePath]);
         if (cleanupError) {
           console.error("Gagal membersihkan gambar banner baru setelah penyimpanan gagal:", cleanupError);
         }
@@ -235,19 +212,18 @@ export default function AdminBanners() {
     setIsDeleting(true);
     try {
       const imagePath = getBannerStoragePath(deleteTarget.image_url);
-      const { error } = await supabase
-        .from("banners")
-        .delete()
-        .eq("id", deleteTarget.id);
+      const { error } = await adminMutate("banners", "delete", {
+        filters: [{ column: "id", op: "eq", value: deleteTarget.id }],
+      });
 
       if (error) throw error;
 
       if (imagePath) {
-        const { data: otherBannerRefs, error: referenceError } = await supabase
-          .from("banners")
-          .select("id")
-          .eq("image_url", deleteTarget.image_url)
-          .limit(1);
+        const { data: otherBannerRefs, error: referenceError } = await adminSelect("banners", {
+          columns: "id",
+          filters: [{ column: "image_url", op: "eq", value: deleteTarget.image_url }],
+          limit: 1,
+        });
 
         if (referenceError) {
           console.error("Gagal memeriksa referensi gambar banner:", referenceError);
@@ -255,9 +231,7 @@ export default function AdminBanners() {
         } else if (otherBannerRefs && otherBannerRefs.length > 0) {
           showToast("Banner dihapus. Gambar tetap disimpan karena masih digunakan banner lain.", "success");
         } else {
-          const { error: removeImageError } = await supabase.storage
-            .from("banners")
-            .remove([imagePath]);
+          const { error: removeImageError } = await adminStorageRemove("banners", [imagePath]);
 
           if (removeImageError) {
             console.error("Gagal menghapus gambar banner dari Storage:", removeImageError);

@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
+import { adminSelect } from "@/app/actions/admin-data";
 import { Plus, Edit, Search, X, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
-import { createAdminAccount } from "@/app/actions/admin-users";
+import { createAdminAccount, updateAdminAccount } from "@/app/actions/admin-users";
 
 function UsersContent() {
-  const supabase = createClient();
   const { showToast } = useToast();
 
   const [users, setUsers] = useState<any[]>([]);
@@ -27,10 +26,11 @@ function UsersContent() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("users")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const { data, error } = await adminSelect("users", {
+        columns: "id, email, name, role, created_at",
+        orderBy: "created_at",
+        ascending: false,
+      });
 
       if (error) throw error;
       setUsers(data || []);
@@ -39,7 +39,7 @@ function UsersContent() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchUsers();
@@ -59,18 +59,14 @@ function UsersContent() {
     setIsSaving(true);
     try {
       if (editingEmail) {
-        const payload = {
+        const result = await updateAdminAccount({
+          currentEmail: editingEmail,
           email: cleanEmail,
           name: cleanName,
-          role: "admin",
-        };
-        const { error } = await supabase
-          .from("users")
-          .update(payload)
-          .eq("email", editingEmail);
-
-        if (error) throw error;
-        showToast("Data user berhasil diperbarui", "success");
+          password: String(formData.password || ""),
+        });
+        if (!result.success) throw new Error(result.error || "Gagal memperbarui akun Admin.");
+        showToast("Data akun Admin berhasil diperbarui", "success");
       } else {
         const result = await createAdminAccount({
           email: cleanEmail,
@@ -252,26 +248,26 @@ function UsersContent() {
                 />
               </div>
 
-              {!editingEmail && (
-                <div>
-                  <label className="block text-sm font-bold text-gray-700 mb-1.5">
-                    Password Awal
-                  </label>
-                  <input
-                    required
-                    type="password"
-                    minLength={8}
-                    autoComplete="new-password"
-                    value={formData.password}
-                    onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                    className="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl focus:ring-2 focus:ring-green-500 outline-none"
-                    placeholder="Minimal 8 karakter"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Password ini digunakan admin baru untuk login pertama kali.
-                  </p>
-                </div>
-              )}
+              <div>
+                <label className="block text-sm font-bold text-gray-700 mb-1.5">
+                  {editingEmail ? "Password Baru (Opsional)" : "Password Awal"}
+                </label>
+                <input
+                  required={!editingEmail}
+                  type="password"
+                  minLength={12}
+                  autoComplete="new-password"
+                  value={formData.password}
+                  onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                  className="w-full bg-gray-50 border border-gray-200 p-3 rounded-xl focus:ring-2 focus:ring-green-500 outline-none"
+                  placeholder="Minimal 12 karakter"
+                />
+                <p className="text-xs text-gray-500 mt-1">
+                  {editingEmail
+                    ? "Isi hanya jika ingin mengganti password admin."
+                    : "Password ini digunakan admin baru untuk login."}
+                </p>
+              </div>
               <div className="rounded-xl border border-purple-100 bg-purple-50 p-3">
                 <p className="text-sm font-bold text-purple-800">Hak Akses: Admin</p>
                 <p className="text-xs text-purple-700 mt-1">

@@ -3,6 +3,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies, headers } from 'next/headers'
 import { isIP } from 'node:net'
+import { createAppJwt, hashAppToken } from '@/lib/auth/jwt'
 
 export async function loginMember(formData: { no_ang: string, sap: string, nik: string }) {
   const no_ang = formData.no_ang?.trim() ?? ''
@@ -47,13 +48,14 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
     return { error: 'Data tidak cocok. Periksa kembali Nomor Anggota dan SAP atau NIK Anda.' }
   }
 
-  // Token acak baru menggantikan seluruh sesi customer pada akun ini.
-  const token = crypto.randomUUID()
+  // JWT baru menggantikan seluruh sesi customer pada akun ini.
+  const { token, maxAgeSeconds, sid } = createAppJwt(member.id, 'customer')
   const userAgent = requestHeaders.get('user-agent')
 
-  const { error: sessionError } = await supabase.rpc('create_customer_session', {
+  const { error: sessionError } = await supabase.rpc('create_customer_jwt_session', {
     p_member_id: member.id,
-    p_token: token,
+    p_token_hash: hashAppToken(token),
+    p_session_id: sid,
     p_user_agent: userAgent,
   })
 
@@ -67,7 +69,7 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
     httpOnly: true,
     secure: process.env.NODE_ENV === 'production',
     sameSite: 'lax',
-    maxAge: 30 * 24 * 60 * 60,
+    maxAge: maxAgeSeconds,
     path: '/',
   })
 

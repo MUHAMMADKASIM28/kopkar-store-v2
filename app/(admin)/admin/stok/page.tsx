@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
+import { adminSelect, adminMutate, adminStorageRemove } from "@/app/actions/admin-data";
 import Link from "next/link";
 import {
   Plus,
@@ -64,7 +64,6 @@ function exportProductsToExcelCSV(rows: any[], filename: string) {
 }
 
 function AdminProductsContent() {
-  const supabase = createClient();
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -118,31 +117,30 @@ function AdminProductsContent() {
   const fetchProducts = useCallback(async () => {
     setLoading(true);
     try {
-      let query = supabase.from("products").select("*", { count: "exact" });
-
-      if (searchQuery) {
-        query = query.or(
-          `name.ilike.%${searchQuery}%,brand.ilike.%${searchQuery}%,category.ilike.%${searchQuery}%`
-        );
-      }
-      if (statusFilter !== "Semua") {
-        query = query.eq("is_active", statusFilter === "Aktif");
-      }
-
+      const filters = statusFilter !== "Semua"
+        ? [{ column: "is_active", op: "eq" as const, value: statusFilter === "Aktif" }]
+        : [];
       const from = (page - 1) * limit;
       const to = from + limit - 1;
 
-      query = query.order("name", { ascending: true }).range(from, to);
-
-      const { data, count, error } = await query;
+      const { data, count, error } = await adminSelect("products", {
+        columns: "*",
+        filters,
+        search: searchQuery ? { columns: ["name", "brand", "category"], value: searchQuery } : undefined,
+        orderBy: "name",
+        ascending: true,
+        from,
+        to,
+        count: "exact",
+      });
       if (error) throw error;
 
       setProducts(data || []);
       setTotal(count || 0);
 
-      const { data: allStats, error: statsError } = await supabase
-        .from("products")
-        .select("is_active, stock, price");
+      const { data: allStats, error: statsError } = await adminSelect("products", {
+        columns: "is_active, stock, price",
+      });
 
       if (statsError) throw statsError;
 
@@ -168,7 +166,7 @@ function AdminProductsContent() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, page, searchQuery, statusFilter, showToast]);
+  }, [page, searchQuery, statusFilter, showToast]);
 
   useEffect(() => {
     fetchProducts();
@@ -178,7 +176,9 @@ function AdminProductsContent() {
     if (isExporting) return;
     setIsExporting(true);
     try {
-      const { data, error } = await supabase.from("products").select("*").order("name");
+      const { data, error } = await adminSelect("products", {
+        columns: "*", orderBy: "name", ascending: true,
+      });
       if (error) throw error;
 
       if (!data || data.length === 0) {
@@ -214,26 +214,27 @@ function AdminProductsContent() {
     if (!productToDelete || isDeleting) return;
     setIsDeleting(true);
     try {
-      const { count, error: countErr } = await supabase
-        .from("order_items")
-        .select("*", { count: "exact", head: true })
-        .eq("product_id", productToDelete.id);
+      const { count, error: countErr } = await adminSelect("order_items", {
+        columns: "id",
+        filters: [{ column: "product_id", op: "eq", value: productToDelete.id }],
+        count: "exact",
+        head: true,
+      });
 
       if (countErr) throw countErr;
 
       if (count && count > 0) {
-        const { error: updErr } = await supabase
-          .from("products")
-          .update({ is_active: false, updated_at: new Date().toISOString() })
-          .eq("id", productToDelete.id);
+        const { error: updErr } = await adminMutate("products", "update", {
+          payload: { is_active: false, updated_at: new Date().toISOString() },
+          filters: [{ column: "id", op: "eq", value: productToDelete.id }],
+        });
         if (updErr) throw updErr;
         showToast("Produk pernah dibeli, otomatis dinonaktifkan.", "success");
       } else {
         const imageUrl = productToDelete.image_url || "";
-        const { error: delErr } = await supabase
-          .from("products")
-          .delete()
-          .eq("id", productToDelete.id);
+        const { error: delErr } = await adminMutate("products", "delete", {
+          filters: [{ column: "id", op: "eq", value: productToDelete.id }],
+        });
         if (delErr) throw delErr;
 
         let imageCleanupMessage = "Produk berhasil dihapus permanen.";
@@ -248,11 +249,11 @@ function AdminProductsContent() {
             // Gunakan path asli jika URL encoding tidak valid.
           }
 
-          const { data: otherProductRefs, error: referenceError } = await supabase
-            .from("products")
-            .select("id")
-            .eq("image_url", imageUrl)
-            .limit(1);
+          const { data: otherProductRefs, error: referenceError } = await adminSelect("products", {
+            columns: "id",
+            filters: [{ column: "image_url", op: "eq", value: imageUrl }],
+            limit: 1,
+          });
 
           if (referenceError) {
             console.error("Gagal memeriksa referensi gambar produk:", referenceError);
@@ -260,9 +261,7 @@ function AdminProductsContent() {
           } else if (otherProductRefs && otherProductRefs.length > 0) {
             imageCleanupMessage = "Produk dihapus. Gambar tetap disimpan karena masih digunakan produk lain.";
           } else {
-            const { error: removeImageError } = await supabase.storage
-              .from("products")
-              .remove([imagePath]);
+            const { error: removeImageError } = await adminStorageRemove("products", [imagePath]);
 
             if (removeImageError) {
               console.error("Gagal menghapus gambar produk dari Storage:", removeImageError);
