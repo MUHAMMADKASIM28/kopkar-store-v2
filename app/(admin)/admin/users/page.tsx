@@ -1,13 +1,12 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
+import { adminSelect, adminMutate } from "@/app/actions/admin-data";
 import { Plus, Edit, Search, X, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { createAdminAccount } from "@/app/actions/admin-users";
 
 function UsersContent() {
-  const supabase = createClient();
   const { showToast } = useToast();
 
   const [users, setUsers] = useState<any[]>([]);
@@ -27,10 +26,11 @@ function UsersContent() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("users")
-        .select("*")
-        .order("created_at", { ascending: false });
+      const { data, error } = await adminSelect("users", {
+        columns: "id, email, name, role, created_at",
+        orderBy: "created_at",
+        ascending: false,
+      });
 
       if (error) throw error;
       setUsers(data || []);
@@ -39,7 +39,7 @@ function UsersContent() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, showToast]);
+  }, [showToast]);
 
   useEffect(() => {
     fetchUsers();
@@ -64,10 +64,10 @@ function UsersContent() {
           name: cleanName,
           role: "admin",
         };
-        const { error } = await supabase
-          .from("users")
-          .update(payload)
-          .eq("email", editingEmail);
+        const { error } = await adminMutate("users", "update", {
+          payload,
+          filters: [{ column: "email", op: "eq", value: editingEmail }],
+        });
 
         if (error) throw error;
         showToast("Data user berhasil diperbarui", "success");
