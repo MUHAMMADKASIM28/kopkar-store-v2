@@ -46,8 +46,11 @@ export async function loginAdmin(email: string, password: string) {
 export async function logoutAdmin() {
   await revokeAdminSession()
   const cookieStore = await cookies()
-  cookieStore.delete('sb-access-token')
-  cookieStore.delete('sb-refresh-token')
+  for (const cookie of cookieStore.getAll()) {
+    if (cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token')) {
+      cookieStore.delete(cookie.name)
+    }
+  }
   return { success: true }
 }
 
