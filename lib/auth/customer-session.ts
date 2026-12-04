@@ -1,6 +1,7 @@
 import 'server-only'
 
 import { cookies } from 'next/headers'
+import { createHash } from 'node:crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 export type CustomerSession = {
@@ -21,8 +22,13 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
   if (!token || token.length > 200) return null
 
   const supabase = createAdminClient()
+  // New cookies are 256-bit hex tokens; only their SHA-256 digest is stored.
+  // UUID-shaped legacy cookies remain readable during the compatibility window.
+  const lookupToken = /^[a-f0-9]{64}$/.test(token)
+    ? createHash('sha256').update(token).digest('hex')
+    : token
   const { data, error } = await supabase.rpc('touch_customer_session', {
-    p_token: token,
+    p_token: lookupToken,
   })
 
   if (error) {
