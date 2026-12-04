@@ -2,20 +2,9 @@
 
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
-import { establishAdminSession } from "@/app/actions/admin-auth";
-
-function isConnectionError(error: any) {
-  const message = String(error?.message || "");
-  return (
-    error?.name === "AuthRetryableFetchError" ||
-    error?.name === "TypeError" ||
-    /failed to fetch|network|fetch|timeout|offline|load failed|connection/i.test(message)
-  );
-}
+import { loginAdmin } from "@/app/actions/admin-auth";
 
 export default function AdminLoginPage() {
-  const supabase = createClient();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,104 +15,22 @@ export default function AdminLoginPage() {
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
-
     if (!navigator.onLine) {
       setError("Tidak ada koneksi internet. Periksa jaringan Anda, lalu coba lagi.");
       return;
     }
-
     setLoading(true);
     setError("");
-
-    const cleanEmail = email.trim().toLowerCase();
-
     try {
-      const { data: authData, error: authError } =
-        await supabase.auth.signInWithPassword({
-          email: cleanEmail,
-          password,
-        });
-
-      if (authError) {
-        if (isConnectionError(authError)) {
-          throw new Error("Tidak dapat terhubung ke server. Periksa koneksi internet Anda, lalu coba lagi.");
-        }
-        throw new Error("Email atau password salah.");
+      const result = await loginAdmin(email.trim().toLowerCase(), password);
+      if (!result.success) {
+        setError(result.message || "Email atau password salah.");
+        setLoading(false);
+        return;
       }
-
-      if (!authData.user) {
-        throw new Error("Login belum dapat diverifikasi. Silakan coba kembali.");
-      }
-
-      const { data: userData, error: dbError } = await supabase
-        .from("users")
-        .select("role")
-        .eq("id", authData.user.id)
-        .maybeSingle();
-
-      if (dbError) {
-        if (isConnectionError(dbError)) {
-          throw new Error("Koneksi ke server terputus saat memeriksa akun. Silakan coba kembali.");
-        }
-        throw new Error("Gagal memeriksa hak akses akun. Silakan coba kembali.");
-      }
-
-      if (!userData) {
-        await supabase.auth.signOut({ scope: "local" });
-        throw new Error("Data user tidak ditemukan di sistem.");
-      }
-
-      if (userData.role !== "admin") {
-        await supabase.auth.signOut({ scope: "local" });
-        throw new Error("Akun ini tidak memiliki akses Admin.");
-      }
-
-      // Sinkronkan sesi browser sebelum Server Action memvalidasi cookie.
-      let { data: verifiedData, error: verifyError } =
-        await supabase.auth.getUser();
-
-      if (verifyError || !verifiedData.user || verifiedData.user.id !== authData.user.id) {
-        const { error: refreshError } = await supabase.auth.refreshSession();
-        if (!refreshError) {
-          const verified = await supabase.auth.getUser();
-          verifiedData = verified.data;
-          verifyError = verified.error;
-        }
-      }
-
-      if (verifyError || !verifiedData.user || verifiedData.user.id !== authData.user.id) {
-        throw new Error(
-          isConnectionError(verifyError)
-            ? "Koneksi ke server terputus saat memverifikasi login. Silakan coba kembali."
-            : "Sesi login belum siap. Silakan coba kembali."
-        );
-      }
-
-      // Jika cookie sesi belum terbaca pada permintaan pertama, segarkan sesi
-      // browser dan ulangi pembuatan sesi satu kali tanpa meminta password lagi.
-      let sessionResult = await establishAdminSession();
-
-      if (!sessionResult.success && /sesi login tidak valid/i.test(sessionResult.message || "")) {
-        const { error: refreshError } = await supabase.auth.refreshSession();
-        if (!refreshError) {
-          sessionResult = await establishAdminSession();
-        }
-      }
-
-      if (!sessionResult.success) {
-        if (isConnectionError(sessionResult)) {
-          throw new Error("Tidak dapat terhubung ke server untuk membuat sesi admin. Silakan coba kembali.");
-        }
-        throw new Error(sessionResult.message || "Gagal membuat sesi admin. Silakan coba lagi.");
-      }
-
       window.location.href = "/admin";
     } catch (err: any) {
-      if (!navigator.onLine || isConnectionError(err)) {
-        setError("Koneksi internet atau server sedang bermasalah. Periksa jaringan Anda, lalu coba lagi.");
-      } else {
-        setError(err?.message || "Gagal login. Silakan coba kembali.");
-      }
+      setError(err?.message || "Terjadi gangguan saat login. Silakan coba kembali.");
       setLoading(false);
     }
   };
