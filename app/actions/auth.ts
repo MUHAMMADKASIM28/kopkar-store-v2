@@ -9,7 +9,11 @@ import { getAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
 export async function getCurrentUser() {
   // 1. Cek Admin (Supabase Auth)
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const { data: { user }, error: authError } = await supabase.auth.getUser()
+  if (authError) {
+    console.error('Gagal memeriksa autentikasi admin:', authError)
+    throw new Error('Koneksi ke layanan autentikasi terganggu. Sesi akan diperiksa kembali.')
+  }
 
   if (user) {
     const adminSession = await getAdminSession()
