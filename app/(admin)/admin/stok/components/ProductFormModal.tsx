@@ -4,7 +4,7 @@ import { useToast } from "@/context/ToastContext";
 import { useAuth } from "@/context/AuthContext";
 import { X, UploadCloud, Loader2 } from "lucide-react";
 import { getSafeImageUrl } from "@/lib/utils";
-import { adminMutate, adminStorageUpload, adminStorageRemove } from "@/app/actions/admin-data";
+import { adminSelect, adminMutate, adminStorageUpload, adminStorageRemove } from "@/app/actions/admin-data";
 import CustomSelect from "@/components/ui/CustomSelect";
 
 const getProductStoragePath = (imageUrl: string | null | undefined) => {
