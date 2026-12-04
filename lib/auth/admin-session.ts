@@ -31,6 +31,7 @@ export async function createAdminSession(userId: string): Promise<{ success: boo
     .upsert({
       user_id: userId,
       token_hash: tokenHash,
+      session_id: sid,
       auth_session_id: null,
       created_at: now,
       last_activity: now,
@@ -78,9 +79,10 @@ export async function getAdminSession(): Promise<{ userId: string; sessionId: st
       .maybeSingle(),
     adminClient
       .from('admin_sessions')
-      .select('user_id, token_hash, last_activity, expires_at')
+      .select('user_id, token_hash, session_id, last_activity, expires_at')
       .eq('user_id', claims.sub)
       .eq('token_hash', tokenHash)
+      .eq('session_id', claims.sid)
       .maybeSingle(),
   ])
 
@@ -108,6 +110,7 @@ export async function getAdminSession(): Promise<{ userId: string; sessionId: st
       .delete()
       .eq('user_id', claims.sub)
       .eq('token_hash', tokenHash)
+      .eq('session_id', claims.sid)
     if (error) {
       console.error('Gagal mencabut sesi Admin yang kedaluwarsa:', error)
       throw new Error('Tidak dapat memperbarui status sesi Admin.')
@@ -122,6 +125,7 @@ export async function getAdminSession(): Promise<{ userId: string; sessionId: st
       .update({ last_activity: new Date(now).toISOString() })
       .eq('user_id', claims.sub)
       .eq('token_hash', tokenHash)
+      .eq('session_id', claims.sid)
       .gt('expires_at', new Date(now).toISOString())
     if (error) {
       console.error('Gagal memperbarui aktivitas Admin:', error)
@@ -143,6 +147,7 @@ export async function revokeAdminSession() {
         .delete()
         .eq('user_id', claims.sub)
         .eq('token_hash', hashAppToken(token))
+        .eq('session_id', claims.sid)
       if (error) console.error('Gagal mencabut sesi Admin:', error)
     }
   } catch (error) {
