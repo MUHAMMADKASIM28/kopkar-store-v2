@@ -19,12 +19,17 @@ export async function getCurrentUser() {
     const adminSession = await getAdminSession()
     if (adminSession) {
 
-    const { data: adminData } = await supabase
+    const { data: adminData, error: adminDataError } = await supabase
       .from('users')
       .select('id, email, name, role')
       .eq('id', user.id)
       .eq('role', 'admin')
       .single()
+
+    if (adminDataError) {
+      console.error('Gagal mengambil profil admin:', adminDataError)
+      throw new Error('Tidak dapat memuat profil admin karena koneksi database terganggu.')
+    }
 
     if (adminData) return { ...adminData, type: 'admin' }
     }
@@ -34,11 +39,16 @@ export async function getCurrentUser() {
   const customerSession = await getCustomerSession()
   if (customerSession) {
     const adminClient = createAdminClient()
-    const { data: member } = await adminClient
+    const { data: member, error: memberError } = await adminClient
       .from('members')
       .select('id, nama, no_anggota, unit_kerja, bulan_tahun_masuk')
       .eq('id', customerSession.memberId)
       .maybeSingle()
+
+    if (memberError) {
+      console.error('Gagal mengambil profil customer:', memberError)
+      throw new Error('Tidak dapat memuat profil customer karena koneksi database terganggu.')
+    }
 
     if (member) {
       return {
