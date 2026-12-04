@@ -7,10 +7,13 @@ import { getCustomerSession } from '@/lib/auth/customer-session'
 import { getAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
 
 export async function getCurrentUser() {
-  // 1. Cek Admin (Supabase Auth)
+  // 1. Cek Admin (Supabase Auth).
+  // AuthSessionMissingError normal untuk customer yang tidak memakai Supabase Auth.
+  // Error autentikasi lainnya tetap dilempar agar gangguan jaringan tidak dianggap logout.
   const supabase = await createClient()
   const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError) {
+
+  if (authError && authError.name !== 'AuthSessionMissingError') {
     console.error('Gagal memeriksa autentikasi admin:', authError)
     throw new Error('Koneksi ke layanan autentikasi terganggu. Sesi akan diperiksa kembali.')
   }
@@ -18,24 +21,23 @@ export async function getCurrentUser() {
   if (user) {
     const adminSession = await getAdminSession()
     if (adminSession) {
+      const { data: adminData, error: adminDataError } = await supabase
+        .from('users')
+        .select('id, email, name, role')
+        .eq('id', user.id)
+        .eq('role', 'admin')
+        .single()
 
-    const { data: adminData, error: adminDataError } = await supabase
-      .from('users')
-      .select('id, email, name, role')
-      .eq('id', user.id)
-      .eq('role', 'admin')
-      .single()
+      if (adminDataError) {
+        console.error('Gagal mengambil profil admin:', adminDataError)
+        throw new Error('Tidak dapat memuat profil admin karena koneksi database terganggu.')
+      }
 
-    if (adminDataError) {
-      console.error('Gagal mengambil profil admin:', adminDataError)
-      throw new Error('Tidak dapat memuat profil admin karena koneksi database terganggu.')
-    }
-
-    if (adminData) return { ...adminData, type: 'admin' }
+      if (adminData) return { ...adminData, type: 'admin' }
     }
   }
 
-  // 2. Cek Customer melalui helper sesi terpusat
+  // 2. Cek Customer melalui helper sesi terpusat.
   const customerSession = await getCustomerSession()
   if (customerSession) {
     const adminClient = createAdminClient()
