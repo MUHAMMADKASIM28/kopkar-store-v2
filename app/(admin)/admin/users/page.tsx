@@ -1,13 +1,11 @@
 "use client";
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useToast } from "@/context/ToastContext";
-import { createClient } from "@/lib/supabase/client";
 import { Plus, Edit, Search, X, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
-import { createAdminAccount } from "@/app/actions/admin-users";
+import { createAdminAccount, getAdminUsers, updateAdminUser } from "@/app/actions/admin-users";
 
 function UsersContent() {
-  const supabase = createClient();
   const { showToast } = useToast();
 
   const [users, setUsers] = useState<any[]>([]);
@@ -27,13 +25,9 @@ function UsersContent() {
   const fetchUsers = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("users")
-        .select("*")
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setUsers(data || []);
+      const result = await getAdminUsers();
+      if (!result.success) throw new Error(result.error || "Gagal memuat data user.");
+      setUsers(result.users || []);
     } catch (err: any) {
       showToast(err.message || "Gagal memuat data user", "error");
     } finally {
@@ -59,17 +53,11 @@ function UsersContent() {
     setIsSaving(true);
     try {
       if (editingEmail) {
-        const payload = {
-          email: cleanEmail,
+        const result = await updateAdminUser({
+          email: editingEmail,
           name: cleanName,
-          role: "admin",
-        };
-        const { error } = await supabase
-          .from("users")
-          .update(payload)
-          .eq("email", editingEmail);
-
-        if (error) throw error;
+        });
+        if (!result.success) throw new Error(result.error || "Gagal memperbarui data admin.");
         showToast("Data user berhasil diperbarui", "success");
       } else {
         const result = await createAdminAccount({
