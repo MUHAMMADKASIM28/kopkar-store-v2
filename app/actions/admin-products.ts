@@ -86,7 +86,7 @@ export async function saveAdminProduct(form: FormData) {
         !Number.isSafeInteger(stock) || stock < 0 || stock > 10000000) {
       throw new Error('Data produk tidak valid.')
     }
-    if (id && !/^P[A-Za-z0-9_-]{4,30}$/.test(id)) throw new Error('ID produk tidak valid.')
+    if (id && !/^P[A-Za-z0-9_-]{2,30}$/.test(id)) throw new Error('ID produk tidak valid.')
     let imageUrl = String(form.get('image_url') || '').trim()
     if (file instanceof File && file.size > 0) {
       if (file.size > 3 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 3 MB.')
@@ -128,7 +128,7 @@ export async function saveAdminProduct(form: FormData) {
 export async function deleteAdminProduct(productId: string) {
   try {
     const { db } = await getAdmin()
-    if (!/^P[A-Za-z0-9_-]{4,30}$/.test(String(productId))) throw new Error('ID produk tidak valid.')
+    if (!/^P[A-Za-z0-9_-]{2,30}$/.test(String(productId))) throw new Error('ID produk tidak valid.')
     const { data, error } = await db.rpc('admin_delete_product_atomic', { p_product_id: productId })
     if (error) throw error
     const result = Array.isArray(data) ? data[0] : data
