@@ -53,7 +53,7 @@ BEGIN
     RAISE EXCEPTION 'Email admin sudah digunakan.';
   END IF;
 
-  v_id := extensions.gen_random_uuid();
+  v_id := pg_catalog.gen_random_uuid();
   INSERT INTO public.users(id, email, name, role)
   VALUES (v_id, v_email, v_name, 'admin');
 
