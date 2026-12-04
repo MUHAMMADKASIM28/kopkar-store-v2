@@ -1,7 +1,6 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useToast } from "@/context/ToastContext";
-import { useAuth } from "@/context/AuthContext";
 import { X, UploadCloud, Loader2 } from "lucide-react";
 import { getSafeImageUrl } from "@/lib/utils";
 import { adminSelect, adminStorageUpload, adminStorageRemove, saveProduct } from "@/app/actions/admin-data";
@@ -32,7 +31,6 @@ export default function ProductFormModal({
   onSuccess: () => void;
 }) {
   const { showToast } = useToast();
-  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [loading, setLoading] = useState(false);
