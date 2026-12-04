@@ -61,9 +61,9 @@ export async function logoutUser() {
   const token = cookieStore.get('customer_session')?.value
   if (token) {
     const adminClient = createAdminClient()
-    const sessionToken = /^[a-f0-9]{64}$/.test(token)
-      ? createHash('sha256').update(token).digest('hex')
-      : token
+    const sessionToken = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)
+      ? token // Legacy UUID session token.
+      : createHash('sha256').update(token).digest('hex')
     await adminClient.from('sessions').delete().eq('token', sessionToken)
     cookieStore.delete('customer_session')
   }
