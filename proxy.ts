@@ -32,13 +32,13 @@ export async function proxy(request: NextRequest) {
         })
         const [{ data: admin, error: adminError }, { data: session, error: sessionError }] = await Promise.all([
           db.from('users').select('id').eq('id', claims.sub).eq('role', 'admin').maybeSingle(),
-          db.from('admin_sessions').select('token_hash,last_activity,expires_at')
+          db.from('admin_sessions').select('auth_session_id,token_hash,last_activity,expires_at')
             .eq('user_id', claims.sub).eq('token_hash', hashAdminToken(adminToken!)).maybeSingle(),
         ])
         if (adminError || sessionError) {
           console.error('Proxy gagal memverifikasi sesi JWT admin:', adminError || sessionError)
           adminCheckFailed = true
-        } else if (admin && session) {
+        } else if (admin && session && session.auth_session_id === claims.sid) {
           const now = Date.now()
           const lastActivity = new Date(session.last_activity).getTime()
           const expiresAt = new Date(session.expires_at).getTime()
