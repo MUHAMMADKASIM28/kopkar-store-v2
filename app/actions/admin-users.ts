@@ -29,33 +29,19 @@ export async function createAdminAccount(input: {
   const name = String(input.name || '').trim()
   const password = String(input.password || '')
 
-  if (!email || !name || password.length < 8) {
-    return { success: false, error: 'Nama, email, dan password minimal 8 karakter wajib diisi.' }
+  if (!email || !name || password.length < 12 || password.length > 1024) {
+    return { success: false, error: 'Nama, email, dan password minimal 12 karakter wajib diisi.' }
   }
 
-  const { data, error } = await adminClient.auth.admin.createUser({
-    email,
-    password,
-    email_confirm: true,
-    user_metadata: { name },
+  const { data, error } = await adminClient.rpc('create_standalone_admin', {
+    p_email: email,
+    p_name: name,
+    p_password: password,
   })
 
-  if (error || !data.user) {
-    return { success: false, error: error?.message || 'Gagal membuat akun autentikasi.' }
-  }
-
-  const { error: insertError } = await adminClient
-    .from('users')
-    .insert({
-      id: data.user.id,
-      email,
-      name,
-      role: 'admin',
-    })
-
-  if (insertError) {
-    await adminClient.auth.admin.deleteUser(data.user.id)
-    return { success: false, error: insertError.message || 'Gagal menyimpan data admin.' }
+  if (error || !data) {
+    console.error('Gagal membuat akun admin mandiri:', error)
+    return { success: false, error: error?.message || 'Gagal membuat akun admin.' }
   }
 
   return { success: true }
