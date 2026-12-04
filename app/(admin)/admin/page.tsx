@@ -9,11 +9,10 @@ import {
   CalendarRange,
 } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { adminSelect } from "@/app/actions/admin-data";
 import LoadingScreen from "@/components/LoadingScreen";
 
 export default function AdminDashboard() {
-  const supabase = createClient();
 
   const [orders, setOrders] = useState<any[]>([]);
   const [stats, setStats] = useState<any>({
@@ -32,18 +31,19 @@ export default function AdminDashboard() {
   const fetchDashboardData = useCallback(async () => {
     setLoading(true);
     try {
-      const { data: recentOrders, error: recentErr } = await supabase
-        .from("orders")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(5);
+      const { data: recentOrders, error: recentErr } = await adminSelect("orders", {
+        columns: "*",
+        orderBy: "created_at",
+        ascending: false,
+        limit: 5,
+      });
 
       if (recentErr) throw recentErr;
       setOrders(recentOrders || []);
 
-      const { data: allOrders, error: allErr } = await supabase
-        .from("orders")
-        .select("total, fulfillment_status, payment_status, created_at");
+      const { data: allOrders, error: allErr } = await adminSelect("orders", {
+        columns: "total, fulfillment_status, payment_status, created_at",
+      });
 
       if (allErr) throw allErr;
 
@@ -105,7 +105,7 @@ export default function AdminDashboard() {
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchDashboardData();
