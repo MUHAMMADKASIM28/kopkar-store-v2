@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Dependency security audit
-        run: npm audit --audit-level=critical || true
+        run: npm audit --audit-level=critical
       - name: TypeScript check
         run: npx tsc --noEmit
       - name: Production build
