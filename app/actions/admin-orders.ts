@@ -2,7 +2,6 @@
 
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { createClient } from '@/lib/supabase/server'
 import { attachPaymentProofUrls } from '@/lib/supabase/payment-proof'
 
 async function requireActiveAdmin() {
@@ -68,9 +67,9 @@ export async function updateAdminOrderStatus(
     return { success: false, error: 'Data perubahan status tidak valid.' }
   }
 
-  // Gunakan sesi Supabase admin milik pengguna agar pemeriksaan is_admin_user() pada RPC tetap berlaku.
-  const supabase = await createClient()
-  const { data, error } = await supabase.rpc('admin_update_order', {
+  // This RPC is service_role-only; the verified application JWT/session is the authorization boundary.
+  const adminClient = createAdminClient()
+  const { data, error } = await adminClient.rpc('admin_update_order', {
     p_order_no: safeOrderNo,
     p_fulfillment_status: fulfillmentStatus,
     p_payment_status: paymentStatus,
