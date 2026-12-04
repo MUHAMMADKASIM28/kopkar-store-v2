@@ -4,7 +4,7 @@ import { useToast } from "@/context/ToastContext";
 import { useAuth } from "@/context/AuthContext";
 import { X, UploadCloud, Loader2 } from "lucide-react";
 import { getSafeImageUrl } from "@/lib/utils";
-import { adminSelect, adminMutate, adminStorageUpload, adminStorageRemove } from "@/app/actions/admin-data";
+import { adminSelect, adminStorageUpload, adminStorageRemove, saveProduct } from "@/app/actions/admin-data";
 import CustomSelect from "@/components/ui/CustomSelect";
 
 const getProductStoragePath = (imageUrl: string | null | undefined) => {
@@ -103,26 +103,32 @@ export default function ProductFormModal({
     if (loading) return;
     setLoading(true);
     let uploadedFilePath: string | null = null;
+    let saved = false;
 
     try {
       let finalImageUrl = formData.image_url || "";
-      const adminEmail = user?.email || "admin";
       const newStock = Number(formData.stock || 0);
       const newPrice = Number(formData.price || 0);
 
-      if (imageFile) {
-        const fileExt = (imageFile.name.split(".").pop() || "jpg").toLowerCase();
-        const fileName = `produk_${Date.now()}_${Math.random()
-          .toString(36)
-          .substring(2, 7)}.${fileExt}`;
+      if (!Number.isSafeInteger(newStock) || newStock < 0 ||
+          !Number.isSafeInteger(newPrice) || newPrice < 0) {
+        throw new Error("Harga atau stok tidak valid.");
+      }
 
+      if (imageFile) {
+        const fileExt = (imageFile.type === "image/png" ? "png" :
+          imageFile.type === "image/webp" ? "webp" : "jpg");
+        const fileName = `produk_${Date.now()}_${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
         const uploaded = await adminStorageUpload("products", fileName, imageFile);
-        if (!uploaded.success || !uploaded.publicUrl) throw new Error(uploaded.error || "Gagal upload gambar.");
+        if (!uploaded.success || !uploaded.publicUrl) {
+          throw new Error(uploaded.error || "Gagal upload gambar.");
+        }
         finalImageUrl = uploaded.publicUrl;
         uploadedFilePath = fileName;
       }
 
       const payload = {
+        id: formData.id || undefined,
         name: String(formData.name || "").trim(),
         brand: String(formData.brand || "").trim(),
         category: String(formData.category || "").trim(),
@@ -132,100 +138,50 @@ export default function ProductFormModal({
         image_url: finalImageUrl,
         description: String(formData.description || ""),
         is_active: Boolean(formData.is_active),
-        updated_at: new Date().toISOString(),
       };
 
-      if (formData.id) {
-        const oldStock = Number(initialData?.stock || 0);
-        const { error } = await adminMutate("products", "update", {
-          payload, filters: [{ column: "id", op: "eq", value: formData.id }],
-        });
+      const result = await saveProduct(payload);
+      if (!result.success) throw new Error(result.error || "Gagal menyimpan produk.");
+      saved = true;
 
-        if (error) throw error;
+      let oldImageCleanupFailed = false;
+      if (formData.id && imageFile) {
+        const oldImagePath = getProductStoragePath(initialData?.image_url);
+        if (oldImagePath && oldImagePath !== uploadedFilePath) {
+          const { data: otherProductRefs, error: referenceError } = await adminSelect("products", {
+            columns: "id",
+            filters: [
+              { column: "image_url", op: "eq", value: initialData.image_url },
+              { column: "id", op: "neq", value: formData.id },
+            ],
+            limit: 1,
+          });
 
-        let oldImageCleanupFailed = false;
-        if (imageFile) {
-          const oldImagePath = getProductStoragePath(initialData?.image_url);
-          if (oldImagePath && oldImagePath !== uploadedFilePath) {
-            const { data: otherProductRefs, error: referenceError } = await adminSelect("products", {
-              columns: "id",
-              filters: [
-                { column: "image_url", op: "eq", value: initialData.image_url },
-                { column: "id", op: "neq", value: formData.id },
-              ],
-              limit: 1,
-            });
-
-            if (referenceError) {
-              console.error("Gagal memeriksa referensi gambar produk lama:", referenceError);
+          if (referenceError) {
+            console.error("Gagal memeriksa referensi gambar produk lama:", referenceError);
+            oldImageCleanupFailed = true;
+          } else if (!otherProductRefs || otherProductRefs.length === 0) {
+            const { error: removeOldError } = await adminStorageRemove("products", [oldImagePath]);
+            if (removeOldError) {
+              console.error("Gagal menghapus gambar produk lama:", removeOldError);
               oldImageCleanupFailed = true;
-            } else if (!otherProductRefs || otherProductRefs.length === 0) {
-              const { error: removeOldError } = await adminStorageRemove("products", [oldImagePath]);
-
-              if (removeOldError) {
-                console.error("Gagal menghapus gambar produk lama:", removeOldError);
-                oldImageCleanupFailed = true;
-              }
             }
           }
         }
-
-        const diff = newStock - oldStock;
-        if (diff !== 0) {
-          const { error: movementError } = await adminMutate("stock_movements", "insert", {
-            payload: [{
-              product_id: formData.id,
-              product_name: payload.name,
-              stock_before: oldStock,
-              type: diff > 0 ? "manual_in" : "manual_out",
-              qty_change: diff,
-              balance_after: newStock,
-              note: "Koreksi/Restock Manual Admin",
-              user_email: adminEmail,
-            }],
-          });
-          if (movementError) throw new Error(movementError.message);
-        }
-
-        showToast(
-          oldImageCleanupFailed
-            ? "Produk diperbarui, tetapi gambar lama gagal dibersihkan."
-            : "Produk berhasil diupdate",
-          oldImageCleanupFailed ? "error" : "success"
-        );
-      } else {
-        const newId = "P" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        const { error } = await adminMutate("products", "insert", {
-          payload: [{ id: newId, ...payload }],
-        });
-
-        if (error) throw error;
-
-        if (newStock > 0) {
-          const { error: movementError } = await adminMutate("stock_movements", "insert", {
-            payload: [{
-              product_id: newId,
-              product_name: payload.name,
-              stock_before: 0,
-              type: "manual_in",
-              qty_change: newStock,
-              balance_after: newStock,
-              note: "Produk Baru Ditambahkan",
-              user_email: adminEmail,
-            }],
-          });
-          if (movementError) throw new Error(movementError.message);
-        }
-
-        showToast("Produk berhasil ditambahkan", "success");
       }
 
+      showToast(
+        oldImageCleanupFailed
+          ? "Produk tersimpan, tetapi gambar lama gagal dibersihkan."
+          : formData.id ? "Produk berhasil diperbarui." : "Produk berhasil ditambahkan.",
+        oldImageCleanupFailed ? "error" : "success"
+      );
       onSuccess();
     } catch (err: any) {
-      if (uploadedFilePath) {
+      if (uploadedFilePath && !saved) {
         const { error: cleanupError } = await adminStorageRemove("products", [uploadedFilePath]);
         if (cleanupError) {
-          console.error("Gagal membersihkan gambar produk baru setelah penyimpanan gagal:", cleanupError);
+          console.error("Gagal membersihkan gambar baru setelah penyimpanan gagal:", cleanupError);
         }
       }
       showToast("Gagal: " + (err.message || "Terjadi kesalahan"), "error");
