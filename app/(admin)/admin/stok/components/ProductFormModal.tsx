@@ -1,10 +1,9 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { useToast } from "@/context/ToastContext";
-import { useAuth } from "@/context/AuthContext";
 import { X, UploadCloud, Loader2 } from "lucide-react";
 import { getSafeImageUrl } from "@/lib/utils";
-import { createClient } from "@/lib/supabase/client";
+import { saveAdminProduct } from "@/app/actions/admin-products";
 import CustomSelect from "@/components/ui/CustomSelect";
 
 const getProductStoragePath = (imageUrl: string | null | undefined) => {
@@ -32,9 +31,7 @@ export default function ProductFormModal({
   onSuccess: () => void;
 }) {
   const { showToast } = useToast();
-  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const supabase = createClient();
 
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<any>({
@@ -103,146 +100,26 @@ export default function ProductFormModal({
     e.preventDefault();
     if (loading) return;
     setLoading(true);
-    let uploadedFilePath: string | null = null;
-
     try {
-      let finalImageUrl = formData.image_url || "";
-      const adminEmail = user?.email || "admin";
-      const newStock = Number(formData.stock || 0);
-      const newPrice = Number(formData.price || 0);
+      const payload = new FormData();
+      payload.set("id", String(formData.id || ""));
+      payload.set("name", String(formData.name || ""));
+      payload.set("brand", String(formData.brand || ""));
+      payload.set("category", String(formData.category || ""));
+      payload.set("unit", String(formData.unit || ""));
+      payload.set("price", String(Number(formData.price || 0)));
+      payload.set("stock", String(Number(formData.stock || 0)));
+      payload.set("description", String(formData.description || ""));
+      payload.set("is_active", String(Boolean(formData.is_active)));
+      payload.set("image_url", String(formData.image_url || ""));
+      payload.set("old_image_url", String(initialData?.image_url || ""));
+      if (imageFile) payload.set("image", imageFile);
 
-      if (imageFile) {
-        const fileExt = (imageFile.name.split(".").pop() || "jpg").toLowerCase();
-        const fileName = `produk_${Date.now()}_${Math.random()
-          .toString(36)
-          .substring(2, 7)}.${fileExt}`;
-
-        const { error: uploadError } = await supabase.storage
-          .from("products")
-          .upload(fileName, imageFile, {
-            cacheControl: "3600",
-            upsert: false,
-          });
-
-        if (uploadError) {
-          throw new Error("Gagal upload gambar: " + uploadError.message);
-        }
-
-        const { data: publicUrlData } = supabase.storage
-          .from("products")
-          .getPublicUrl(fileName);
-
-        finalImageUrl = publicUrlData.publicUrl;
-        uploadedFilePath = fileName;
-      }
-
-      const payload = {
-        name: String(formData.name || "").trim(),
-        brand: String(formData.brand || "").trim(),
-        category: String(formData.category || "").trim(),
-        unit: String(formData.unit || "").trim(),
-        price: newPrice,
-        stock: newStock,
-        image_url: finalImageUrl,
-        description: String(formData.description || ""),
-        is_active: Boolean(formData.is_active),
-        updated_at: new Date().toISOString(),
-      };
-
-      if (formData.id) {
-        const oldStock = Number(initialData?.stock || 0);
-        const { error } = await supabase
-          .from("products")
-          .update(payload)
-          .eq("id", formData.id);
-
-        if (error) throw error;
-
-        let oldImageCleanupFailed = false;
-        if (imageFile) {
-          const oldImagePath = getProductStoragePath(initialData?.image_url);
-          if (oldImagePath && oldImagePath !== uploadedFilePath) {
-            const { data: otherProductRefs, error: referenceError } = await supabase
-              .from("products")
-              .select("id")
-              .eq("image_url", initialData.image_url)
-              .neq("id", formData.id)
-              .limit(1);
-
-            if (referenceError) {
-              console.error("Gagal memeriksa referensi gambar produk lama:", referenceError);
-              oldImageCleanupFailed = true;
-            } else if (!otherProductRefs || otherProductRefs.length === 0) {
-              const { error: removeOldError } = await supabase.storage
-                .from("products")
-                .remove([oldImagePath]);
-
-              if (removeOldError) {
-                console.error("Gagal menghapus gambar produk lama:", removeOldError);
-                oldImageCleanupFailed = true;
-              }
-            }
-          }
-        }
-
-        const diff = newStock - oldStock;
-        if (diff !== 0) {
-          await supabase.from("stock_movements").insert([
-            {
-              product_id: formData.id,
-              product_name: payload.name,
-              stock_before: oldStock,
-              type: diff > 0 ? "manual_in" : "manual_out",
-              qty_change: diff,
-              balance_after: newStock,
-              note: "Koreksi/Restock Manual Admin",
-              user_email: adminEmail,
-            },
-          ]);
-        }
-
-        showToast(
-          oldImageCleanupFailed
-            ? "Produk diperbarui, tetapi gambar lama gagal dibersihkan."
-            : "Produk berhasil diupdate",
-          oldImageCleanupFailed ? "error" : "success"
-        );
-      } else {
-        const newId = "P" + Math.random().toString(36).substring(2, 8).toUpperCase();
-        const { error } = await supabase
-          .from("products")
-          .insert([{ id: newId, ...payload }]);
-
-        if (error) throw error;
-
-        if (newStock > 0) {
-          await supabase.from("stock_movements").insert([
-            {
-              product_id: newId,
-              product_name: payload.name,
-              stock_before: 0,
-              type: "manual_in",
-              qty_change: newStock,
-              balance_after: newStock,
-              note: "Produk Baru Ditambahkan",
-              user_email: adminEmail,
-            },
-          ]);
-        }
-
-        showToast("Produk berhasil ditambahkan", "success");
-      }
-
+      const result = await saveAdminProduct(payload);
+      if (!result.success) throw new Error(result.error || "Gagal menyimpan produk.");
+      showToast(formData.id ? "Produk berhasil diperbarui." : "Produk berhasil ditambahkan.", "success");
       onSuccess();
     } catch (err: any) {
-      if (uploadedFilePath) {
-        const { error: cleanupError } = await supabase.storage
-          .from("products")
-          .remove([uploadedFilePath]);
-        if (cleanupError) {
-          console.error("Gagal membersihkan gambar produk baru setelah penyimpanan gagal:", cleanupError);
-        }
-      }
       showToast("Gagal: " + (err.message || "Terjadi kesalahan"), "error");
     } finally {
       setLoading(false);
