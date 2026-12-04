@@ -49,12 +49,13 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
   }
 
   // JWT baru menggantikan seluruh sesi customer pada akun ini.
-  const { token, maxAgeSeconds } = createAppJwt(member.id, 'customer')
+  const { token, maxAgeSeconds, sid } = createAppJwt(member.id, 'customer')
   const userAgent = requestHeaders.get('user-agent')
 
-  const { error: sessionError } = await supabase.rpc('create_customer_session', {
+  const { error: sessionError } = await supabase.rpc('create_customer_jwt_session', {
     p_member_id: member.id,
-    p_token: hashAppToken(token),
+    p_token_hash: hashAppToken(token),
+    p_session_id: sid,
     p_user_agent: userAgent,
   })
 
