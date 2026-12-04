@@ -112,6 +112,8 @@ BEGIN
 
   SELECT EXISTS(
     SELECT 1 FROM public.order_items WHERE product_id = p_product_id
+  ) OR EXISTS(
+    SELECT 1 FROM public.stock_movements WHERE product_id = p_product_id
   ) INTO v_has_orders;
 
   IF v_has_orders THEN
