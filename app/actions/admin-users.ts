@@ -60,3 +60,70 @@ export async function createAdminAccount(input: {
 
   return { success: true }
 }
+
+
+export async function getAdminUsers() {
+  const session = await getAdminSession()
+  if (!session) return { success: false, error: 'Sesi admin tidak valid.' }
+
+  const adminClient = createAdminClient()
+  const { data: currentAdmin, error: authError } = await adminClient
+    .from('users')
+    .select('id')
+    .eq('id', session.userId)
+    .eq('role', 'admin')
+    .maybeSingle()
+
+  if (authError || !currentAdmin) {
+    return { success: false, error: 'Anda tidak memiliki izin untuk melihat daftar admin.' }
+  }
+
+  const { data, error } = await adminClient
+    .from('users')
+    .select('id, email, name, role, created_at')
+    .eq('role', 'admin')
+    .order('created_at', { ascending: false })
+
+  if (error) {
+    console.error('Gagal mengambil daftar admin:', error)
+    return { success: false, error: 'Gagal memuat daftar admin.' }
+  }
+
+  return { success: true, users: data || [] }
+}
+
+export async function updateAdminUser(input: { email: string; name: string }) {
+  const session = await getAdminSession()
+  if (!session) return { success: false, error: 'Sesi admin tidak valid.' }
+
+  const email = String(input.email || '').trim().toLowerCase()
+  const name = String(input.name || '').trim()
+  if (!email || !name || name.length > 120) {
+    return { success: false, error: 'Nama dan email admin tidak valid.' }
+  }
+
+  const adminClient = createAdminClient()
+  const { data: currentAdmin, error: authError } = await adminClient
+    .from('users')
+    .select('id')
+    .eq('id', session.userId)
+    .eq('role', 'admin')
+    .maybeSingle()
+
+  if (authError || !currentAdmin) {
+    return { success: false, error: 'Anda tidak memiliki izin untuk mengubah data admin.' }
+  }
+
+  const { error } = await adminClient
+    .from('users')
+    .update({ name })
+    .eq('email', email)
+    .eq('role', 'admin')
+
+  if (error) {
+    console.error('Gagal memperbarui data admin:', error)
+    return { success: false, error: 'Gagal memperbarui data admin.' }
+  }
+
+  return { success: true }
+}
