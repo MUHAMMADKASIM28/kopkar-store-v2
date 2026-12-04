@@ -1,8 +1,9 @@
 import 'server-only'
 
-import { cookies } from 'next/headers'
 import { createHash } from 'node:crypto'
+import { cookies } from 'next/headers'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { verifyAppJwt } from '@/lib/auth/jwt'
 
 export type CustomerSession = {
   token: string
@@ -11,37 +12,36 @@ export type CustomerSession = {
 }
 
 /**
- * Validate the HTTP-only cookie against the server-side session record.
- * Refresh activity only while the session is within its idle and absolute
- * expiry windows. A confirmed revoked/expired session clears its stale cookie.
+ * Validate the signed customer JWT and its hashed server-side session record.
+ * UUID-shaped legacy cookies are supported temporarily for existing sessions.
  */
 export async function getCustomerSession(): Promise<CustomerSession | null> {
   const cookieStore = await cookies()
   const token = cookieStore.get('customer_session')?.value
+  if (!token || token.length > 4096) return null
 
-  if (!token || token.length > 200) return null
+  const claims = verifyAppJwt(token, 'kopkar-customer')
+  const isLegacyToken = !claims && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)
+  if ((!claims || claims.role !== 'customer') && !isLegacyToken) {
+    cookieStore.delete('customer_session')
+    return null
+  }
 
-  const supabase = createAdminClient()
-  // New cookies are 256-bit hex tokens; only their SHA-256 digest is stored.
-  // UUID-shaped legacy cookies remain readable during the compatibility window.
-  const lookupToken = /^[a-f0-9]{64}$/.test(token)
+  const lookupToken = claims
     ? createHash('sha256').update(token).digest('hex')
     : token
+  const supabase = createAdminClient()
   const { data, error } = await supabase.rpc('touch_customer_session', {
     p_token: lookupToken,
   })
 
   if (error) {
-    // A network/API failure does not prove that the session is invalid.
-    // Propagate it so callers can keep the current UI session and retry later.
     console.error('Gagal memvalidasi sesi customer:', error)
     throw new Error('Tidak dapat memverifikasi sesi customer karena koneksi Supabase terganggu.')
   }
 
   const session = Array.isArray(data) ? data[0] : data
-  if (!session?.member_id || !session?.expires_at) {
-    // Only clear the cookie when the database successfully confirms that
-    // the token is no longer a valid active session.
+  if (!session?.member_id || !session?.expires_at || (claims && session.member_id !== claims.sub)) {
     cookieStore.delete('customer_session')
     return null
   }
