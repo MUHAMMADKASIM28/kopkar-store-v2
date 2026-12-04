@@ -205,9 +205,21 @@ export async function adminStorageRemove(bucket: 'products' | 'banners', paths: 
  */
 export async function recordManualSale(input: Record<string, unknown>) {
   try {
-    await requireAdmin()
+    const session = await requireAdmin()
+    const adminClient = createAdminClient()
+    const { data: admin, error: adminError } = await adminClient
+      .from('users')
+      .select('email')
+      .eq('id', session.userId)
+      .eq('role', 'admin')
+      .maybeSingle()
+    if (adminError || !admin) throw new Error('Akun Admin tidak dapat diverifikasi.')
+
     const client = await createClient()
-    const { data, error } = await client.rpc('record_manual_sale_atomic', input as any)
+    const { data, error } = await client.rpc('record_manual_sale_atomic', {
+      ...input,
+      p_admin_email: admin.email,
+    } as any)
     if (error) throw error
     return { success: true, data, error: null }
   } catch (error: any) {
