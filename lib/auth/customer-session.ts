@@ -26,8 +26,10 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
   })
 
   if (error) {
+    // A network/API failure does not prove that the session is invalid.
+    // Propagate it so callers can keep the current UI session and retry later.
     console.error('Gagal memvalidasi sesi customer:', error)
-    return null
+    throw new Error('Tidak dapat memverifikasi sesi customer karena koneksi Supabase terganggu.')
   }
 
   const session = Array.isArray(data) ? data[0] : data
