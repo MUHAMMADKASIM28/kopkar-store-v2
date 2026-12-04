@@ -2,35 +2,53 @@
 
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cookies, headers } from 'next/headers'
+import { isIP } from 'node:net'
 
 export async function loginMember(formData: { no_ang: string, sap: string, nik: string }) {
-  const { no_ang, sap, nik } = formData
+  const no_ang = formData.no_ang?.trim() ?? ''
+  const sap = formData.sap?.trim() ?? ''
+  const nik = formData.nik?.trim() ?? ''
 
   if (!no_ang) return { error: 'Nomor Anggota wajib diisi' }
   if (!sap && !nik) return { error: 'Wajib mengisi salah satu: SAP atau NIK' }
 
+  const requestHeaders = await headers()
+  const forwardedFor = requestHeaders.get('x-forwarded-for')?.split(',')[0]?.trim()
+  const candidateIp = requestHeaders.get('x-real-ip')?.trim() || forwardedFor || null
+  const ipAddress = candidateIp && isIP(candidateIp) ? candidateIp : null
+
   const supabase = createAdminClient()
+  const { data: authResult, error: authError } = await supabase.rpc(
+    'authenticate_member_with_rate_limit',
+    {
+      p_no_ang: no_ang,
+      p_sap: sap,
+      p_nik: nik,
+      p_ip: ipAddress,
+    }
+  )
 
-  const { data: member, error } = await supabase
-    .from('members')
-    .select('id, nama, no_anggota, sap, nik')
-    .eq('no_anggota', no_ang)
-    .single()
-
-  if (error || !member) {
-    return { error: 'Data tidak cocok. Periksa kembali Nomor Anggota Anda.' }
+  if (authError) {
+    console.error('Member authentication error:', authError)
+    return { error: 'Layanan login sedang terganggu. Silakan coba kembali.' }
   }
 
-  const isSapValid = sap !== '' && member.sap === sap
-  const isNikValid = nik !== '' && member.nik === nik
+  const result = authResult as {
+    blocked?: boolean
+    member?: { id: string, nama: string, no_anggota: string } | null
+  } | null
 
-  if (!isSapValid && !isNikValid) {
-    return { error: 'Data tidak cocok. Periksa kembali SAP atau NIK Anda.' }
+  if (result?.blocked) {
+    return { error: 'Terlalu banyak percobaan login. Silakan coba kembali setelah 15 menit.' }
+  }
+
+  const member = result?.member
+  if (!member) {
+    return { error: 'Data tidak cocok. Periksa kembali Nomor Anggota dan SAP atau NIK Anda.' }
   }
 
   // Token acak baru menggantikan seluruh sesi customer pada akun ini.
   const token = crypto.randomUUID()
-  const requestHeaders = await headers()
   const userAgent = requestHeaders.get('user-agent')
 
   const { error: sessionError } = await supabase.rpc('create_customer_session', {
