@@ -2,6 +2,7 @@
 
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { randomBytes } from 'node:crypto'
 import { createClient } from '@/lib/supabase/server'
 
 const ADMIN_TABLES = new Set([
@@ -212,5 +213,51 @@ export async function recordManualSale(input: Record<string, unknown>) {
   } catch (error: any) {
     console.error('Manual sale failed:', error)
     return { success: false, data: null, error: error?.message || 'Gagal mencatat penjualan toko.' }
+  }
+}
+
+export async function saveProduct(input: {
+  id?: string
+  name: string
+  brand: string
+  category: string
+  unit: string
+  price: number
+  stock: number
+  image_url: string
+  description: string
+  is_active: boolean
+}) {
+  try {
+    const session = await requireAdmin()
+    const client = createAdminClient()
+    const { data: admin, error: adminError } = await client
+      .from('users')
+      .select('email')
+      .eq('id', session.userId)
+      .eq('role', 'admin')
+      .maybeSingle()
+    if (adminError || !admin) throw new Error('Akun Admin tidak dapat diverifikasi.')
+
+    const id = input.id || `P${randomBytes(4).toString('hex').slice(0, 6).toUpperCase()}`
+    const { data, error } = await client.rpc('admin_save_product', {
+      p_id: id,
+      p_name: input.name,
+      p_brand: input.brand,
+      p_category: input.category,
+      p_unit: input.unit,
+      p_price: input.price,
+      p_stock: input.stock,
+      p_image_url: input.image_url,
+      p_description: input.description,
+      p_is_active: input.is_active,
+      p_user_email: admin.email,
+    })
+    if (error) throw error
+    if (!data?.success) throw new Error(data?.error || 'Gagal menyimpan produk.')
+    return { success: true, id, error: null }
+  } catch (error: any) {
+    console.error('Admin product save failed:', error)
+    return { success: false, id: null, error: error?.message || 'Gagal menyimpan produk.' }
   }
 }
