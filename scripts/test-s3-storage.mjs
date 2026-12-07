@@ -137,7 +137,7 @@ try {
     if (!isPrivateBucket) {
       const publicBase = process.env[bucket === process.env.S3_BUCKET_PRODUCTS
         ? 'S3_PUBLIC_URL_PRODUCTS'
-        : 'S3_PUBLIC_URL_BANNERS'].replace(/\\/$/, '')
+        : 'S3_PUBLIC_URL_BANNERS'].replace(/\/$/, '')
       const publicObjectUrl = `${publicBase}/${key.split('/').map(encodeURIComponent).join('/')}`
       const publicResponse = await fetch(publicObjectUrl)
       if (!publicResponse.ok) {
