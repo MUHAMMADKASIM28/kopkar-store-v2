@@ -27,9 +27,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kopkar_store
-      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
-      NEXT_PUBLIC_SUPABASE_ANON_KEY: build-only-anon-placeholder
-      SUPABASE_SERVICE_ROLE_KEY: build-only-service-role-placeholder
       KOPKAR_JWT_SECRET: build-only-not-a-real-secret-never-use-in-production-0123456789-abcdef
     steps:
       - name: Checkout
