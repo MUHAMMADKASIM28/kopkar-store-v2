@@ -1,8 +1,8 @@
 "use client";
-import { useEffect, useState, useCallback, useMemo } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { Image as ImageIcon, Search, Flame } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { getPublicCatalogData } from "@/app/actions/catalog";
 import CustomSelect from "@/components/ui/CustomSelect";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
@@ -11,7 +11,6 @@ import { applyDiscountsToProducts } from "@/lib/discounts";
 const CATEGORIES = ["Semua", "Beras", "Air Galon", "Air Botol", "Air Gelas", "Telur"];
 
 export default function KatalogPage() {
-  const supabase = useMemo(() => createClient(), []);
 
   const [products, setProducts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -27,19 +26,7 @@ export default function KatalogPage() {
     let timeoutId: ReturnType<typeof setTimeout> | undefined;
 
     try {
-      const request = Promise.all([
-        supabase
-          .from("products")
-          .select("id,name,brand,category,unit,price,stock,image_url")
-          .eq("is_active", true)
-          .order("name", { ascending: true }),
-        supabase
-          .from("discounts")
-          .select("id,name,type,value,scope,product_ids,start_date,end_date,is_active,created_at")
-          .eq("is_active", true)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false }),
-      ]);
+      const request = getPublicCatalogData();
 
       const timeout = new Promise<never>((_, reject) => {
         timeoutId = setTimeout(
@@ -48,11 +35,8 @@ export default function KatalogPage() {
         );
       });
 
-      const [{ data: prodData, error: prodErr }, { data: discData, error: discErr }] =
+      const { products: prodData, discounts: discData } =
         await Promise.race([request, timeout]);
-
-      if (prodErr) throw prodErr;
-      if (discErr) throw discErr;
 
       setProducts(applyDiscountsToProducts(prodData || [], discData || []));
     } catch (err) {
@@ -67,7 +51,7 @@ export default function KatalogPage() {
       if (timeoutId) clearTimeout(timeoutId);
       setLoading(false);
     }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchCatalog();

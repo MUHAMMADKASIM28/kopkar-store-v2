@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useState, useCallback, useMemo, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import Link from "next/link";
 import { ChevronLeft, Minus, Plus, ShoppingCart, Zap, Flame } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { getPublicProductData } from "@/app/actions/catalog";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
 import { applyDiscountToProduct } from "@/lib/discounts";
@@ -14,7 +14,6 @@ import { applyDiscountToProduct } from "@/lib/discounts";
 function DetailProdukContent() {
   const params = useParams();
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
   const { addToCart, setDirectBuy } = useCart();
   const { user } = useAuth();
   const { showToast } = useToast();
@@ -33,33 +32,10 @@ function DetailProdukContent() {
 
     setLoading(true);
     try {
-      const { data: prodData, error: prodErr } = await supabase
-        .from("products")
-        .select("id,name,brand,category,unit,price,stock,image_url,description")
-        .eq("id", productId)
-        .maybeSingle();
-
-      if (prodErr || !prodData) {
-        if (prodErr) {
-          console.error("Gagal memuat produk:", prodErr.message || prodErr);
-        }
+      const { product: prodData, discounts: discList } = await getPublicProductData(productId);
+      if (!prodData) {
         setProduct(null);
         return;
-      }
-
-      let discList: any[] = [];
-      try {
-        const { data: discData, error: discErr } = await supabase
-          .from("discounts")
-          .select("id,name,type,value,scope,product_ids,start_date,end_date,is_active,created_at")
-          .eq("is_active", true)
-          .order("created_at", { ascending: false })
-          .order("id", { ascending: false });
-        if (!discErr && Array.isArray(discData)) {
-          discList = discData;
-        }
-      } catch {
-        discList = [];
       }
 
       const enriched = applyDiscountToProduct(prodData, discList);
@@ -71,7 +47,7 @@ function DetailProdukContent() {
     } finally {
       setLoading(false);
     }
-  }, [supabase, productId]);
+  }, [productId]);
 
   useEffect(() => {
     fetchProductDetail();

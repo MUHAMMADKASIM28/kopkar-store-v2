@@ -2,11 +2,10 @@
 import { useState, useEffect, useCallback } from "react";
 import { Truck, Clock, Wallet, MessageCircle, HelpCircle } from "lucide-react";
 import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
+import { getPublicBanners } from "@/app/actions/catalog";
 import { getSafeImageUrl } from "@/lib/utils";
 
 export default function Home() {
-  const supabase = createClient();
 
   const WA_NUMBER = "62824218289";
   const WA_MESSAGE = encodeURIComponent(
@@ -26,22 +25,16 @@ export default function Home() {
   const fetchBanners = useCallback(async () => {
     setLoading(true);
     try {
-      const { data, error } = await supabase
-        .from("banners")
-        .select("*")
-        .eq("is_active", true)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
+      const data = await getPublicBanners();
       setBanners(data || []);
       setCurrentBanner(0);
     } catch (err) {
-      console.error("Gagal memuat banner dari Supabase:", err);
+      console.error("Gagal memuat banner:", err);
       setBanners([]);
     } finally {
       setLoading(false);
     }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchBanners();

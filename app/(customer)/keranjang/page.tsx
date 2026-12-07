@@ -1,12 +1,12 @@
 "use client";
-import { useEffect, useState, useCallback, useMemo, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { useCart } from "@/context/CartContext";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/context/ToastContext";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShoppingCart, Minus, Plus, Trash2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { getPublicCartProducts } from "@/app/actions/catalog";
 import LoadingScreen from "@/components/LoadingScreen";
 
 function matchesDiscountTarget(productId: string, productIdsRaw: unknown): boolean {
@@ -90,7 +90,6 @@ function KeranjangContent() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const { showToast } = useToast();
   const router = useRouter();
-  const supabase = useMemo(() => createClient(), []);
 
   const searchParams = useSearchParams();
   const isDirectMode = searchParams.get("mode") === "direct";
@@ -103,26 +102,8 @@ function KeranjangContent() {
   const fetchLatestProducts = useCallback(async () => {
     setIsCheckingStock(true);
     try {
-      const { data: prodData, error: prodErr } = await supabase
-        .from("products")
-        .select("*");
-
-      if (prodErr) throw prodErr;
-
-      let discData: any[] = [];
-      try {
-        const { data: dRows, error: dErr } = await supabase
-          .from("discounts")
-          .select("*")
-          .eq("is_active", true);
-        if (!dErr && Array.isArray(dRows)) {
-          discData = dRows;
-        }
-      } catch {
-        discData = [];
-      }
-
-      setLatestProducts(applyActiveDiscounts(prodData || [], discData));
+      const { products: prodData, discounts: discData } = await getPublicCartProducts();
+      setLatestProducts(applyActiveDiscounts(prodData || [], discData || []));
       setHasFetchedProducts(true);
     } catch (err) {
       console.error("Gagal memuat stok & diskon terbaru:", err);
@@ -130,7 +111,7 @@ function KeranjangContent() {
     } finally {
       setIsCheckingStock(false);
     }
-  }, [supabase]);
+  }, []);
 
   useEffect(() => {
     fetchLatestProducts();

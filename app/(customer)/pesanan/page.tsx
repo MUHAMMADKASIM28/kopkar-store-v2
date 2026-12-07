@@ -6,7 +6,6 @@ import Link from "next/link";
 import { ChevronLeft, X, AlertTriangle, Search, RefreshCw } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getMyOrders, cancelOrder } from "@/app/actions/order";
-import { createClient } from "@/lib/supabase/client";
 
 function PesananContent() {
   const { user } = useAuth();
@@ -53,25 +52,11 @@ function PesananContent() {
     fetchOrders(false);
   }, [fetchOrders]);
 
-  // Realtime hanya memberi sinyal; data tetap dimuat melalui Server Action
-  // yang mengambil identitas dari cookie sesi customer di server.
+  // Refresh periodik menggantikan Supabase Realtime selama migrasi provider.
   useEffect(() => {
     if (!user?.id) return;
-
-    const supabase = createClient();
-    const channel = supabase
-      .channel("orders:updates")
-      .on("broadcast", { event: "orders_changed" }, () => {
-        void fetchOrders(true);
-      })
-      .subscribe((status, err) => {
-        console.info("[orders realtime][customer]", status);
-        if (err) console.error("[orders realtime][customer]", err);
-      });
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    const timer = window.setInterval(() => { void fetchOrders(true); }, 30000);
+    return () => window.clearInterval(timer);
   }, [fetchOrders, user?.id]);
 
   const handleCancelOrder = async () => {
