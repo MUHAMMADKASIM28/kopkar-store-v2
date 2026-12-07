@@ -52,7 +52,6 @@ export async function processCheckout(
         quantities.set(item.id, (quantities.get(item.id) || 0) + item.qty)
       }
       const lines = [...quantities.entries()].sort(([a], [b]) => a.localeCompare(b))
-      if (lines.some(([, qty]) => qty > 1000)) throw new Error('Jumlah produk tidak valid.')
 
       const calculated: Array<{
         productId: string; productName: string; unit: string | null;

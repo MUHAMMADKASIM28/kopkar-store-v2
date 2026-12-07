@@ -93,7 +93,7 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
       await tx.session.deleteMany({ where: { memberId: member.id } })
       await tx.session.create({
         data: {
-          token: tokenHash, memberId: member.id, userAgent,
+          token: tokenHash, memberId: member.id, userAgent: userAgent?.slice(0, 500) ?? null,
           ipAddress, expiresAt: new Date((nowSeconds + SESSION_SECONDS) * 1000),
           lastActivity: new Date(nowSeconds * 1000),
         },

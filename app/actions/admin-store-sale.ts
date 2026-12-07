@@ -101,7 +101,7 @@ export async function recordAdminStoreSale(input: {
           fulfillmentType: 'store', paymentMethod,
           paymentStatus: isCredit ? 'unpaid' : 'paid',
           fulfillmentStatus: 'completed', subtotal: 0, discountAmount: 0,
-          discountId: null, total: 0, address: 'Toko', notes: notes || '-',
+          discountId: null, total: 0, address: 'Toko', notes: notes || null,
           memberNo: isCredit ? (memberNo || '-') : '-',
           sap: isCredit ? (sap || '-') : '-', nik: isCredit ? (nik || '-') : '-',
         },

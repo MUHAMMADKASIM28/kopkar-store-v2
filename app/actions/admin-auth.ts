@@ -26,7 +26,7 @@ export async function loginAdmin(email: string, password: string) {
       }
 
       const emailFailures = await tx.adminLoginAttempt.count({
-        where: { email: cleanEmail, success: false, attemptedAt: { gte: windowStart } },
+        where: { email: { equals: cleanEmail, mode: 'insensitive' }, success: false, attemptedAt: { gte: windowStart } },
       })
       const ipFailures = ipAddress
         ? await tx.adminLoginAttempt.count({
