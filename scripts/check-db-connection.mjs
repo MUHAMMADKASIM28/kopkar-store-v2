@@ -1,5 +1,9 @@
-import "dotenv/config";
+import dotenv from "dotenv";
 import { Client } from "pg";
+
+// Node scripts do not load Next.js' .env.local automatically.
+dotenv.config({ path: ".env.local" });
+dotenv.config();
 
 const connectionString = process.env.DATABASE_URL;
 
