@@ -1,10 +1,16 @@
 import { createHash } from 'node:crypto'
+import { config } from 'dotenv'
 import { Pool } from 'pg'
 import {
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3'
+
+// Load local secrets for manual runs; shell/CI environment variables take precedence.
+config({ path: '.env.local' })
+config({ path: '.env', override: false })
 
 const apply = process.argv.includes('--apply')
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -96,8 +102,21 @@ async function copyAndVerify(bucket, key) {
   const head = await s3.send(new HeadObjectCommand({
     Bucket: buckets[bucket], Key: objectKey,
   }))
-  if (head.ContentLength !== bytes.length || head.Metadata?.sha256 !== checksum) {
-    throw new Error(`Verifikasi S3 gagal untuk ${bucket}/${key}`)
+  if (head.ContentLength !== bytes.length) {
+    throw new Error(`Ukuran objek S3 tidak cocok untuk ${bucket}/${key}`)
+  }
+
+  // Verify the bytes stored by the destination, not only user-supplied metadata.
+  const downloaded = await s3.send(new GetObjectCommand({
+    Bucket: buckets[bucket], Key: objectKey,
+  }))
+  if (!downloaded.Body) {
+    throw new Error(`Objek S3 tidak memiliki body saat diverifikasi: ${bucket}/${key}`)
+  }
+  const verifiedBytes = Buffer.from(await downloaded.Body.transformToByteArray())
+  const verifiedChecksum = createHash('sha256').update(verifiedBytes).digest('hex')
+  if (verifiedBytes.length !== bytes.length || verifiedChecksum !== checksum) {
+    throw new Error(`Verifikasi SHA-256 S3 gagal untuk ${bucket}/${key}`)
   }
   return objectKey
 }
