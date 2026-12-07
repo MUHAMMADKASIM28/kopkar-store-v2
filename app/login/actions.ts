@@ -26,34 +26,55 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
 
   try {
     const member = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${no_ang}), hashtext(${ipAddress || 'unknown'}))`
-      const failures = await tx.loginAttempt.count({
-        where: {
-          noAnggota: no_ang, success: false, attemptedAt: { gte: windowStart },
-          ...(ipAddress ? { ipAddress } : {}),
-        },
-      })
-      if (failures >= MAX_FAILED_ATTEMPTS) return null
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'member:' + no_ang.toLowerCase()}, 0))`
+      if (ipAddress) {
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'ip:' + ipAddress}, 0))`
+      }
 
-      const matched = await tx.member.findFirst({
+      const accountFailures = await tx.loginAttempt.count({
         where: {
-          noAnggota: no_ang,
-          ...(sap ? { sap } : { nik }),
+          noAnggota: { equals: no_ang.toLowerCase(), mode: 'insensitive' },
+          success: false, attemptedAt: { gte: windowStart },
         },
-        select: { id: true, nama: true, noAnggota: true },
       })
+      const ipFailures = ipAddress
+        ? await tx.loginAttempt.count({
+            where: { ipAddress, success: false, attemptedAt: { gte: windowStart } },
+          })
+        : 0
+      if (accountFailures >= MAX_FAILED_ATTEMPTS || ipFailures >= 20) return null
+
+      const matchedRows = await tx.$queryRaw<Array<{
+        id: string; nama: string; no_anggota: string;
+      }>>`
+        SELECT id, nama, no_anggota
+        FROM public.members
+        WHERE lower(trim(coalesce(no_anggota, ''))) = ${no_ang.toLowerCase()}
+          AND (
+            (${Boolean(sap)} AND lower(trim(coalesce(sap, ''))) = ${sap.toLowerCase()})
+            OR
+            (${Boolean(nik)} AND lower(trim(coalesce(nik, ''))) = ${nik.toLowerCase()})
+          )
+        LIMIT 1
+      `
+      const matched = matchedRows[0] ?? null
       await tx.loginAttempt.create({
-        data: { noAnggota: no_ang, ipAddress, success: Boolean(matched), attemptedAt: now },
+        data: {
+          noAnggota: no_ang.toLowerCase(), ipAddress,
+          success: Boolean(matched), attemptedAt: now,
+        },
       })
-      return matched
+      return matched ? {
+        id: matched.id, nama: matched.nama, noAnggota: matched.no_anggota,
+      } : null
     })
 
     if (!member) {
-      const attempts = await prisma.loginAttempt.count({
-        where: { noAnggota: no_ang, success: false, attemptedAt: { gte: windowStart },
-          ...(ipAddress ? { ipAddress } : {}) },
-      })
-      if (attempts >= MAX_FAILED_ATTEMPTS) {
+      const [accountAttempts, ipAttempts] = await Promise.all([
+        prisma.loginAttempt.count({ where: { noAnggota: { equals: no_ang.toLowerCase(), mode: 'insensitive' }, success: false, attemptedAt: { gte: windowStart } } }),
+        ipAddress ? prisma.loginAttempt.count({ where: { ipAddress, success: false, attemptedAt: { gte: windowStart } } }) : Promise.resolve(0),
+      ])
+      if (accountAttempts >= MAX_FAILED_ATTEMPTS || ipAttempts >= 20) {
         return { error: 'Terlalu banyak percobaan login. Silakan coba kembali setelah 15 menit.' }
       }
       return { error: 'Data tidak cocok. Periksa kembali Nomor Anggota dan SAP atau NIK Anda.' }
@@ -68,6 +89,7 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
     const userAgent = requestHeaders.get('user-agent')
 
     await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${member.id}, 0))`
       await tx.session.deleteMany({ where: { memberId: member.id } })
       await tx.session.create({
         data: {
