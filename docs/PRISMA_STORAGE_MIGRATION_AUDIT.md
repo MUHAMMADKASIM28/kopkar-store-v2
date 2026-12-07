@@ -125,3 +125,38 @@ Dua fungsi mutasi pertama harus menjadi prioritas audit otorisasi. Source aplika
 Fungsi live yang teridentifikasi dan perlu dipertahankan atau diganti dengan transaksi Prisma mencakup `admin_delete_product_atomic`, `admin_save_product_atomic`, `admin_update_order`, `authenticate_admin_with_rate_limit`, `authenticate_member_with_rate_limit`, `cancel_customer_order`, `checkout_order`, dua overload `create_customer_session`, `record_manual_sale_atomic`, `touch_customer_session`, dan `verify_member_login`. Fungsi trigger/helper seperti `notify_order_realtime_change` dan `sync_order_member_identity` juga perlu diperiksa bersama trigger yang menggunakannya.
 
 Catatan: `create_new_order` masih ada di database dan bukan SECURITY DEFINER; perlu dipastikan apakah masih direferensikan oleh aplikasi sebelum diputuskan untuk dipertahankan atau dipensiunkan. Tidak ada function, grant, trigger, atau tabel yang diubah.
+
+
+## Inventaris trigger live dan kesiapan environment
+
+### Trigger pada schema public
+
+- `carts.trg_carts_updated` → `update_updated_at()`
+- `members.trg_members_updated` → `update_updated_at()`
+- `orders.orders_realtime_notify` → `notify_order_realtime_change()`
+- `orders.trg_orders_updated` → `update_updated_at()`
+- `orders.trg_sync_order_member_identity` → `sync_order_member_identity()`
+- `products.trg_products_updated` → `update_updated_at()`
+- `user_addresses.trg_user_addresses_updated` → `update_updated_at()`
+
+Trigger timestamp dan sinkronisasi identitas perlu dipertahankan atau dipindahkan ke service/transaction secara eksplisit. Trigger notifikasi order terkait Realtime; jika nantinya Realtime tidak dipakai, perlu pengganti event/refresh UI sebelum trigger dihentikan. Tidak ada trigger yang diubah.
+
+### Environment Vercel
+
+Daftar environment variable Vercel diperiksa dengan nilai rahasia tidak didekripsi. Saat ini yang terdaftar hanya:
+- `NEXT_PUBLIC_SUPABASE_URL`
+- `NEXT_PUBLIC_SUPABASE_ANON_KEY`
+- `SUPABASE_SERVICE_ROLE_KEY`
+
+Belum ada `DATABASE_URL` yang terdaftar. Karena itu runtime Prisma belum dapat diuji di Preview/Production. Saya tidak membaca atau menampilkan nilai secret.
+
+## Konfigurasi yang dibutuhkan dari pemilik proyek
+
+1. **Sekarang:** buat `DATABASE_URL` di Vercel untuk environment **Preview saja** terlebih dahulu, memakai connection string PostgreSQL Supabase yang sesuai untuk aplikasi/serverless (pooler/session mode yang didukung Prisma adapter). Jangan isi Production dulu.
+2. **Lokal:** tambahkan `DATABASE_URL` pada file `.env.local` di komputer Anda; jangan commit file tersebut.
+3. **Sumber nilai:** ambil connection string dari Supabase Dashboard → Project Settings → Database → Connection string. Pilih konfigurasi pooler yang direkomendasikan untuk koneksi aplikasi serverless; jangan menyalin password ke chat.
+4. **Kemudian:** setelah koneksi Preview tervalidasi dan regression test lulus, atur Production dengan persetujuan terpisah.
+5. **Nanti untuk storage S3:** siapkan endpoint, bucket, region, access key dan secret key untuk provider yang dipilih. Belum diperlukan pada tahap Prisma database.
+6. **Domain perusahaan:** belum diperlukan untuk refactor database/storage; konfigurasi domain dilakukan saat fase deployment/cutover.
+
+Jangan mengubah atau menghapus environment Supabase yang sekarang; aplikasi aktif masih menggunakannya.
