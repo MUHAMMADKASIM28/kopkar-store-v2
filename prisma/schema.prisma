@@ -49,9 +49,8 @@ model AdminSession {
   expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
   userAgent     String?   @map("user_agent")
   authSessionId String?   @map("auth_session_id")
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
-  // Existing user_id FK points to auth.users(id), not public.users(id).
-  // This is a known Supabase Auth dependency to remove during the later cutover.
   @@map("admin_sessions")
 }
 

@@ -175,3 +175,17 @@ Pada commit implementasi setelah audit awal:
 - Belum ada perubahan schema, migration, grant, policy, trigger, bucket, atau data produksi.
 
 Pengujian wajib setelah pull lokal: TypeScript, production build, tambah produk dengan stok awal, edit tanpa perubahan stok, edit dengan penambahan/pengurangan stok dan verifikasi satu baris stock movement yang sesuai, upload gambar baru, serta kegagalan validasi/upload. Jangan uji penghapusan pada tahap ini.
+
+
+## Status implementasi pada branch (2026-12-07)
+
+- Prisma runtime dipakai untuk customer login/session, admin login/session, profil,
+  cart, alamat, katalog/CRUD produk, diskon, dashboard, banner records, admin order
+  reads/status changes, customer order reads/cancellation, checkout, dan penjualan toko.
+- Object storage telah diberi service adapter dengan jalur S3-compatible untuk upload
+  baru dan jalur kompatibilitas Supabase Storage untuk objek lama. Ini masih fase
+  transisi; Supabase SDK belum dapat dihapus sampai semua objek lama dipindahkan dan
+  diverifikasi.
+- Admin account create/list/update memakai Prisma. Pembuatan akun baru membutuhkan
+  manual SQL cutover draft untuk melepaskan FK lama ke auth.users. Draft tidak dijalankan.
+- Belum ada runtime build/test hasil terbaru yang disahkan untuk commit terakhir.

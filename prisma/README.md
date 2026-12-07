@@ -18,8 +18,8 @@ relations needed by Prisma Client.
 
 ## Known provider dependencies
 
-1. `public.users.id` references `auth.users(id)`.
-2. `public.admin_sessions.user_id` references `auth.users(id)`.
+1. `public.users.id` currently references `auth.users(id)` in the live database. A manual SQL cutover draft is stored at `prisma/migrations/standalone-admin-auth.sql`.
+2. `public.admin_sessions.user_id` currently references `auth.users(id)` in the live database; the draft replaces it with a reference to `public.users(id)`.
 3. `public.admin_credentials.user_id` references `public.users(id)`.
 
 The first two foreign keys intentionally are not modelled as Prisma application
