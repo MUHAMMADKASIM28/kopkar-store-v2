@@ -26,9 +26,9 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
 
   try {
     const member = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'member:' + no_ang.toLowerCase()}, 0))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'member:' + no_ang.toLowerCase()}, 0))::text`
       if (ipAddress) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'ip:' + ipAddress}, 0))`
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'ip:' + ipAddress}, 0))::text`
       }
 
       const accountFailures = await tx.loginAttempt.count({
@@ -89,7 +89,7 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
     const userAgent = requestHeaders.get('user-agent')
 
     await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${member.id}, 0))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${member.id}, 0))::text`
       await tx.session.deleteMany({ where: { memberId: member.id } })
       await tx.session.create({
         data: {
