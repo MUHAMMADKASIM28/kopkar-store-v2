@@ -20,6 +20,8 @@ const required = [
   'S3_BUCKET_PRODUCTS',
   'S3_BUCKET_BANNERS',
   'S3_BUCKET_PAYMENT_PROOFS',
+  'S3_PUBLIC_URL_PRODUCTS',
+  'S3_PUBLIC_URL_BANNERS',
 ]
 
 const missing = required.filter((key) => !process.env[key])
@@ -89,11 +91,13 @@ const uploadedBuckets = []
 
 try {
   for (const bucket of buckets) {
+    const isPrivateBucket = bucket === process.env.S3_BUCKET_PAYMENT_PROOFS
     await s3.send(new PutObjectCommand({
       Bucket: bucket,
       Key: key,
       Body: body,
       ContentType: 'image/png',
+      CacheControl: isPrivateBucket ? 'private, no-store' : '3600',
     }))
     uploadedBuckets.push(bucket)
     console.log(`${bucket}: UPLOAD OK`)
@@ -102,7 +106,10 @@ try {
     if (head.ContentLength !== body.length) {
       throw new Error(`${bucket}: ukuran file tidak cocok`)
     }
-    console.log(`${bucket}: HEAD OK (${head.ContentLength} bytes)`)
+    if (bucket === process.env.S3_BUCKET_PAYMENT_PROOFS && head.CacheControl !== 'private, no-store') {
+      throw new Error(`${bucket}: Cache-Control bukti pembayaran tidak aman (${head.CacheControl || 'kosong'})`)
+    }
+    console.log(`${bucket}: HEAD OK (${head.ContentLength} bytes; cache=${head.CacheControl || 'default'})`)
 
     const result = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: key }))
     if (!result.Body) throw new Error(`${bucket}: response download kosong`)
@@ -126,6 +133,20 @@ try {
       throw new Error(`${bucket}: isi signed URL tidak cocok`)
     }
     console.log(`${bucket}: SIGNED URL OK`)
+
+    if (!isPrivateBucket) {
+      const publicBase = process.env[bucket === process.env.S3_BUCKET_PRODUCTS
+        ? 'S3_PUBLIC_URL_PRODUCTS'
+        : 'S3_PUBLIC_URL_BANNERS'].replace(/\\/$/, '')
+      const publicObjectUrl = `${publicBase}/${key.split('/').map(encodeURIComponent).join('/')}`
+      const publicResponse = await fetch(publicObjectUrl)
+      if (!publicResponse.ok) {
+        throw new Error(`${bucket}: public URL gagal (HTTP ${publicResponse.status}); periksa S3_PUBLIC_URL_${bucket === process.env.S3_BUCKET_PRODUCTS ? 'PRODUCTS' : 'BANNERS'}`)
+      }
+      const publicBody = Buffer.from(await publicResponse.arrayBuffer())
+      if (!publicBody.equals(body)) throw new Error(`${bucket}: isi public URL tidak cocok`)
+      console.log(`${bucket}: PUBLIC URL OK`)
+    }
   }
 
   console.log('SEMUA TES STORAGE BERHASIL')
