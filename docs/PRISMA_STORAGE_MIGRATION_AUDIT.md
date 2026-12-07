@@ -99,7 +99,7 @@ Target abstraksi:
 
 Pemeriksaan source berikut mengonfirmasi ketergantungan tambahan:
 
-- `app/actions/admin-products.ts`: query/insert produk; RPC `admin_save_product_atomic` dan `admin_delete_product_atomic`; upload, public URL, dan delete objek pada bucket `products`; pemeriksaan referensi gambar sebelum delete.
+- `app/actions/admin-products.ts`: daftar, statistik, ekspor, verifikasi admin, serta create/update produk kini melalui Prisma. Create/update memakai transaksi interaktif, row lock `FOR UPDATE`, dan pencatatan `stock_movements` dalam transaksi yang sama. Upload dan cleanup objek masih memakai Supabase Storage. Penghapusan produk masih memakai RPC `admin_delete_product_atomic` sampai alur delete dipindahkan dengan invariant relasi historis dan pemeriksaan referensi gambar yang setara.
 - `app/actions/admin-banners.ts`: CRUD banner dan lookup produk; upload/public URL/delete pada bucket `banners`; pemeriksaan referensi gambar.
 - `app/actions/admin-orders.ts`: query `orders` dan `order_items`; RPC `admin_update_order`.
 - `app/actions/admin-store-sale.ts`: lookup admin, produk, diskon; RPC `record_manual_sale_atomic`.
@@ -160,3 +160,18 @@ Belum ada `DATABASE_URL` yang terdaftar. Karena itu runtime Prisma belum dapat d
 6. **Domain perusahaan:** belum diperlukan untuk refactor database/storage; konfigurasi domain dilakukan saat fase deployment/cutover.
 
 Jangan mengubah atau menghapus environment Supabase yang sekarang; aplikasi aktif masih menggunakannya.
+
+
+## Implementasi Prisma produk tahap 2
+
+Pada commit implementasi setelah audit awal:
+
+- `getAdmin()` memvalidasi sesi admin dan role melalui Prisma `users`, bukan query Supabase JS.
+- `saveAdminProduct()` membuat/memperbarui produk melalui repository Prisma.
+- Perubahan stok dikunci dengan `SELECT ... FOR UPDATE`; update produk dan catatan `stock_movements` berjalan dalam satu transaksi.
+- Produk baru dengan stok awal positif mencatat pergerakan `manual_in`, sama seperti perilaku RPC sebelumnya.
+- Upload gambar tetap dilakukan ke bucket Supabase `products`. Jika transaksi database gagal, objek upload baru dibersihkan. Pembersihan gambar lama hanya dilakukan setelah commit dan bersifat best-effort agar kegagalan storage tidak membatalkan secara semu penyimpanan yang sudah commit.
+- `deleteAdminProduct()` masih menggunakan RPC lama dan belum dimigrasikan.
+- Belum ada perubahan schema, migration, grant, policy, trigger, bucket, atau data produksi.
+
+Pengujian wajib setelah pull lokal: TypeScript, production build, tambah produk dengan stok awal, edit tanpa perubahan stok, edit dengan penambahan/pengurangan stok dan verifikasi satu baris stock movement yang sesuai, upload gambar baru, serta kegagalan validasi/upload. Jangan uji penghapusan pada tahap ini.
