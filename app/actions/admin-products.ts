@@ -3,7 +3,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { uploadStorageObject, deleteStorageObject } from '@/lib/storage/service'
 import { prisma } from '@/lib/db/prisma'
 import {
   deleteProduct,
@@ -26,14 +26,6 @@ async function getAdmin() {
   return admin
 }
 
-function storagePathFromUrl(value: unknown, bucket: string): string | null {
-  if (typeof value !== 'string') return null
-  const marker = `/storage/v1/object/public/${bucket}/`
-  const index = value.indexOf(marker)
-  if (index < 0) return null
-  try { return decodeURIComponent(value.slice(index + marker.length).split('?')[0]) }
-  catch { return null }
-}
 
 export async function getAdminProducts(input: { page?: number; limit?: number; search?: string; status?: string }) {
   try {
@@ -94,7 +86,9 @@ export async function saveAdminProduct(form: FormData) {
     if (id && !/^P[A-Za-z0-9_-]{2,30}$/.test(id)) throw new Error('ID produk tidak valid.')
 
     let imageUrl = String(form.get('image_url') || '').trim()
-    const storage = createAdminClient().storage
+    const existingProduct = id ? await prisma.product.findUnique({ where: { id }, select: { imageUrl: true } }) : null
+    if (id && !existingProduct) throw new Error('Produk tidak ditemukan.')
+    const previousImageUrl = existingProduct?.imageUrl || oldImageUrl || null
 
     if (file instanceof File && file.size > 0) {
       if (file.size > 3 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 3 MB.')
@@ -102,12 +96,12 @@ export async function saveAdminProduct(form: FormData) {
       const ext = allowed.get(file.type)
       if (!ext) throw new Error('Format gambar harus JPG, PNG, atau WebP.')
 
-      uploadedPath = `produk_${randomUUID()}.${ext}`
-      const { error: uploadError } = await storage.from('products').upload(uploadedPath, file, {
-        contentType: file.type, cacheControl: '3600', upsert: false,
-      })
-      if (uploadError) throw uploadError
-      imageUrl = storage.from('products').getPublicUrl(uploadedPath).data.publicUrl
+      const uploaded = await uploadStorageObject(
+        'products', `produk_${randomUUID()}.${ext}`, file,
+        { contentType: file.type, cacheControl: '3600' },
+      )
+      uploadedPath = uploaded.key
+      imageUrl = uploaded.url || ''
     }
 
     const productId = id || `P${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`
@@ -119,26 +113,20 @@ export async function saveAdminProduct(form: FormData) {
       unit,
       price,
       stock,
-      imageUrl: imageUrl || null,
+      imageUrl: imageUrl || previousImageUrl,
       description: description || null,
       isActive,
     }, admin.email || 'admin')
 
     // Cleanup is best-effort: a storage cleanup failure must not turn a
     // committed database save into a reported save failure.
-    if (uploadedPath && oldImageUrl) {
+    if (uploadedPath && previousImageUrl && previousImageUrl !== imageUrl) {
       try {
-        const oldPath = storagePathFromUrl(oldImageUrl, 'products')
-        if (oldPath && oldPath !== uploadedPath) {
-          const refs = await prisma.product.findFirst({
-            where: { imageUrl: oldImageUrl, id: { not: productId } },
-            select: { id: true },
-          })
-          if (!refs) {
-            const { error: removeError } = await storage.from('products').remove([oldPath])
-            if (removeError) console.warn('Gagal membersihkan gambar produk lama:', removeError)
-          }
-        }
+        const refs = await prisma.product.findFirst({
+          where: { imageUrl: previousImageUrl, id: { not: productId } },
+          select: { id: true },
+        })
+        if (!refs) await deleteStorageObject('products', previousImageUrl)
       } catch (cleanupError) {
         console.warn('Gagal membersihkan gambar produk lama:', cleanupError)
       }
@@ -147,7 +135,8 @@ export async function saveAdminProduct(form: FormData) {
     return { success: true, product }
   } catch (error) {
     if (uploadedPath) {
-      await createAdminClient().storage.from('products').remove([uploadedPath])
+      try { await deleteStorageObject('products', uploadedPath) }
+      catch (cleanupError) { console.warn('Gagal membersihkan upload produk:', cleanupError) }
     }
     console.error('saveAdminProduct:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Gagal menyimpan produk.' }
@@ -167,20 +156,10 @@ export async function deleteAdminProduct(productId: string) {
     // no remaining product references the same URL. Storage cleanup is best-effort.
     if (result.deleted && result.imageUrl) {
       try {
-        const imagePath = storagePathFromUrl(result.imageUrl, 'products')
-        if (imagePath) {
-          const referenced = await prisma.product.findFirst({
-            where: { imageUrl: result.imageUrl },
-            select: { id: true },
-          })
-
-          if (!referenced) {
-            const { error } = await createAdminClient().storage
-              .from('products')
-              .remove([imagePath])
-            if (error) console.warn('Gagal membersihkan gambar produk:', error)
-          }
-        }
+        const referenced = await prisma.product.findFirst({
+          where: { imageUrl: result.imageUrl }, select: { id: true },
+        })
+        if (!referenced) await deleteStorageObject('products', result.imageUrl)
       } catch (cleanupError) {
         console.warn('Gagal membersihkan gambar produk:', cleanupError)
       }

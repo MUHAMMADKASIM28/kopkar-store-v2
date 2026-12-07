@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { createAdminClient } from '@/lib/supabase/admin'
+import { createStorageDownloadUrl } from '@/lib/storage/service'
 
 const BUCKET = 'payment-proofs'
 const SIGNED_URL_TTL_SECONDS = 5 * 60
@@ -31,7 +31,7 @@ export function getPaymentProofPath(value: string | null | undefined): string | 
     candidate.length > 240 ||
     candidate.startsWith('/') ||
     candidate.includes('..') ||
-    !/^bukti-[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(candidate)
+    ! /^(?:s3\/)?bukti-[A-Za-z0-9_-]+\.(?:jpg|png|webp)$/i.test(candidate)
   ) return null
 
   return candidate
@@ -40,18 +40,9 @@ export function getPaymentProofPath(value: string | null | undefined): string | 
 export async function createPaymentProofSignedUrl(value: string | null | undefined): Promise<string | null> {
   const path = getPaymentProofPath(value)
   if (!path) return null
-
-  const supabase = createAdminClient()
-  const { data, error } = await supabase.storage
-    .from(BUCKET)
-    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS)
-
-  if (error || !data?.signedUrl) {
-    console.error('Gagal membuat signed URL bukti pembayaran:', error)
-    return null
-  }
-
-  return data.signedUrl
+  const url = await createStorageDownloadUrl(BUCKET, path, SIGNED_URL_TTL_SECONDS)
+  if (!url) console.error('Gagal membuat signed URL bukti pembayaran.')
+  return url
 }
 
 export async function attachPaymentProofSignedUrl<T extends { payment_proof_url?: string | null }>(

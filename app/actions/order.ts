@@ -1,6 +1,6 @@
 'use server'
 
-import { createAdminClient } from '@/lib/supabase/admin'
+import { uploadStorageObject, deleteStorageObject } from '@/lib/storage/service'
 import { prisma } from '@/lib/db/prisma'
 import { getCustomerSession } from '@/lib/auth/customer-session'
 import { randomUUID } from 'node:crypto'
@@ -119,11 +119,16 @@ export async function uploadPaymentProof(
 
   const safeName = order.orderNo.replace(/[^a-zA-Z0-9_-]/g, '')
   const fileName = `bukti-${safeName}-${randomUUID()}.${extension}`
-  const storage = createAdminClient()
-  const { error: uploadError } = await storage.storage.from('payment-proofs').upload(fileName, file, {
-    cacheControl: '3600', upsert: false, contentType: file.type,
-  })
-  if (uploadError) return { error: 'Gagal mengunggah bukti pembayaran.' }
+  let uploadedKey = ''
+  try {
+    const uploaded = await uploadStorageObject('payment-proofs', fileName, file, {
+      cacheControl: '3600', contentType: file.type,
+    })
+    uploadedKey = uploaded.key
+  } catch (error) {
+    console.error('Gagal mengunggah bukti pembayaran:', error)
+    return { error: 'Gagal mengunggah bukti pembayaran.' }
+  }
 
   try {
     const updated = await prisma.order.updateMany({
@@ -131,22 +136,22 @@ export async function uploadPaymentProof(
         orderNo: safeOrderNo, memberId: session.memberId,
         paymentStatus: order.paymentStatus, fulfillmentStatus: 'pending',
       },
-      data: { paymentProofUrl: fileName, paymentStatus: 'pending_verification', updatedAt: new Date() },
+      data: { paymentProofUrl: uploadedKey, paymentStatus: 'pending_verification', updatedAt: new Date() },
     })
     if (updated.count !== 1) {
-      await storage.storage.from('payment-proofs').remove([fileName])
+      await deleteStorageObject('payment-proofs', uploadedKey)
       return { error: 'Status pesanan berubah. Muat ulang halaman lalu coba kembali.' }
     }
   } catch (error) {
-    await storage.storage.from('payment-proofs').remove([fileName])
+    await deleteStorageObject('payment-proofs', uploadedKey)
     console.error('Gagal menyimpan bukti pembayaran:', error)
     return { error: 'Gagal menyimpan bukti pembayaran.' }
   }
 
   const oldPath = getPaymentProofPath(order.paymentProofUrl)
   if (oldPath && oldPath !== fileName) {
-    const { error } = await storage.storage.from('payment-proofs').remove([oldPath])
-    if (error) console.error('Gagal membersihkan bukti pembayaran lama:', error)
+    try { await deleteStorageObject('payment-proofs', oldPath) }
+    catch (error) { console.error('Gagal membersihkan bukti pembayaran lama:', error) }
   }
   return { success: true }
 }
