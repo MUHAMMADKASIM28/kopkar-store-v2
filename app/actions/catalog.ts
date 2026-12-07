@@ -12,7 +12,7 @@ type DiscountRow = {
 
 function mapDiscount(d: DiscountRow) {
   return {
-    id: d.id, name: d.name, type: d.type, value: d.value, scope: d.scope,
+    id: d.id, name: d.name, type: d.type as 'percent' | 'fixed', value: d.value, scope: d.scope,
     product_ids: d.product_ids,
     start_date: d.start_date instanceof Date ? d.start_date.toISOString().slice(0, 10) : null,
     end_date: d.end_date instanceof Date ? d.end_date.toISOString().slice(0, 10) : null,
