@@ -123,15 +123,23 @@ export async function saveAdminProduct(form: FormData) {
       isActive,
     }, admin.email || 'admin')
 
-    // Remove the previous object only after the database transaction commits.
+    // Cleanup is best-effort: a storage cleanup failure must not turn a
+    // committed database save into a reported save failure.
     if (uploadedPath && oldImageUrl) {
-      const oldPath = storagePathFromUrl(oldImageUrl, 'products')
-      if (oldPath && oldPath !== uploadedPath) {
-        const refs = await prisma.product.findFirst({
-          where: { imageUrl: oldImageUrl, id: { not: productId } },
-          select: { id: true },
-        })
-        if (!refs) await storage.from('products').remove([oldPath])
+      try {
+        const oldPath = storagePathFromUrl(oldImageUrl, 'products')
+        if (oldPath && oldPath !== uploadedPath) {
+          const refs = await prisma.product.findFirst({
+            where: { imageUrl: oldImageUrl, id: { not: productId } },
+            select: { id: true },
+          })
+          if (!refs) {
+            const { error: removeError } = await storage.from('products').remove([oldPath])
+            if (removeError) console.warn('Gagal membersihkan gambar produk lama:', removeError)
+          }
+        }
+      } catch (cleanupError) {
+        console.warn('Gagal membersihkan gambar produk lama:', cleanupError)
       }
     }
 
