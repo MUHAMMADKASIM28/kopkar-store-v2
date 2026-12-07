@@ -32,7 +32,7 @@ model AdminCredentials {
 }
 
 model AdminLoginAttempt {
-  id          BigInt   @id @default(autoincrement())
+  id          BigInt   @id
   email       String
   ipAddress   String?  @map("ip_address") @db.Inet
   success     Boolean  @default(false)
