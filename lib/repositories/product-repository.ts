@@ -186,3 +186,47 @@ export async function saveProduct(input: SaveProductInput, adminEmail: string) {
     return { id: input.id, created: true };
   });
 }
+
+/**
+ * Delete a product only when it has no order or stock history.
+ * Historical products are retained and deactivated, matching the legacy RPC.
+ */
+export async function deleteProduct(id: string) {
+  return prisma.$transaction(async (tx) => {
+    const rows = await tx.$queryRaw<Array<{ id: string; imageUrl: string | null }>>`
+      SELECT id, image_url AS "imageUrl"
+      FROM public.products
+      WHERE id = ${id}
+      FOR UPDATE
+    `;
+
+    const product = rows[0];
+    if (!product) throw new Error("Produk tidak ditemukan.");
+
+    const [orderCount, movementCount] = await Promise.all([
+      tx.orderItem.count({ where: { productId: id } }),
+      tx.stockMovement.count({ where: { productId: id } }),
+    ]);
+
+    if (orderCount > 0 || movementCount > 0) {
+      await tx.product.update({
+        where: { id },
+        data: { isActive: false, updatedAt: new Date() },
+      });
+
+      return {
+        deleted: false,
+        imageUrl: null,
+        message: "Produk memiliki riwayat transaksi atau stok, sehingga otomatis dinonaktifkan.",
+      };
+    }
+
+    await tx.product.delete({ where: { id } });
+
+    return {
+      deleted: true,
+      imageUrl: product.imageUrl,
+      message: "Produk berhasil dihapus permanen.",
+    };
+  });
+}
