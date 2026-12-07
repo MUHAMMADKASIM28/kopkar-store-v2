@@ -9,7 +9,7 @@ export async function getCartAction(_untrustedMemberId?: string) {
   const data = await prisma.cart.findUnique({
     where: { memberId: session.memberId }, select: { cartJson: true },
   })
-  return Array.isArray(data?.cartJson) ? data.cartJson : []
+  return (Array.isArray(data?.cartJson) ? data.cartJson : []) as any[]
 }
 
 export async function saveCartAction(_untrustedMemberId: string, cartItems: unknown[]) {

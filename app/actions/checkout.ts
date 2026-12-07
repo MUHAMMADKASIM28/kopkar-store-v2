@@ -88,7 +88,7 @@ export async function processCheckout(
           ORDER BY d.created_at DESC, d.id DESC
           LIMIT 1
         `
-        let discount = discounts[0] ?? null
+        let discount: DiscountRow | null = discounts[0] ?? null
         let discountedUnit = product.price
         if (discount) {
           if (discount.type === 'percent') {

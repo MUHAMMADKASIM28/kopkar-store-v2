@@ -6,10 +6,16 @@ import { getCustomerSession } from '@/lib/auth/customer-session'
 export async function getAddresses(_untrustedMemberId?: string) {
   const session = await getCustomerSession()
   if (!session) return []
-  return prisma.userAddress.findMany({
+  const addresses = await prisma.userAddress.findMany({
     where: { memberId: session.memberId },
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
   })
+  return addresses.map(address => ({
+    id: address.id, member_id: address.memberId, label: address.label,
+    receiver_name: address.receiverName, phone: address.phone,
+    full_address: address.fullAddress, is_default: address.isDefault,
+    created_at: address.createdAt.toISOString(), updated_at: address.updatedAt.toISOString(),
+  }))
 }
 
 export async function saveAddress(_untrustedMemberId: string, formData: any) {
