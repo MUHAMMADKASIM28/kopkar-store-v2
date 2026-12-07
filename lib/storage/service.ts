@@ -73,7 +73,7 @@ function publicUrl(bucket: StorageBucket, key: string) {
   const base = process.env[envName]
   if (!base) throw new Error(`Environment ${envName} wajib diatur untuk gambar publik.`)
   if (!isSafeObjectKey(key)) throw new Error('Object key Storage tidak valid.')
-  return `${base.replace(/\\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
+  return `${base.replace(/\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
 }
 
 function signedUrlForKey(bucket: StorageBucket, key: string, expiresInSeconds: number) {
