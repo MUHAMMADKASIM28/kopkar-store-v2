@@ -2,6 +2,7 @@
 
 import 'server-only'
 import { prisma } from '@/lib/db/prisma'
+import { getPublicStorageUrl } from '@/lib/storage/service'
 
 type DiscountRow = {
   id: string; name: string; type: string; value: number; scope: string;
@@ -26,7 +27,7 @@ function mapProduct(p: {
 }) {
   return {
     id: p.id, name: p.name, brand: p.brand, category: p.category,
-    unit: p.unit, price: p.price, stock: p.stock, image_url: p.imageUrl,
+    unit: p.unit, price: p.price, stock: p.stock, image_url: getPublicStorageUrl('products', p.imageUrl),
     ...(p.description !== undefined ? { description: p.description } : {}),
     is_active: p.isActive,
     ...(p.createdAt ? { created_at: p.createdAt.toISOString() } : {}),
@@ -100,7 +101,7 @@ export async function getPublicBanners() {
   })
   return banners.map(banner => ({
     id: banner.id, title: banner.title, link: banner.link,
-    image_url: banner.imageUrl, is_active: banner.isActive,
+    image_url: getPublicStorageUrl('banners', banner.imageUrl), is_active: banner.isActive,
     created_at: banner.createdAt.toISOString(),
   }))
 }

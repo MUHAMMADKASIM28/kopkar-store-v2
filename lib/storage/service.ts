@@ -72,6 +72,26 @@ function legacySupabaseClient() {
   return createAdminClient()
 }
 
+export function getPublicStorageUrl(
+  bucket: StorageBucket,
+  value: string | null | undefined,
+): string | null {
+  if (!value) return null
+  const input = value.trim()
+  if (!input) return null
+  const key = s3ObjectKey(bucket, input)
+  if (key) {
+    const base = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
+    if (!base) return null
+    return `${base.replace(/\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
+  }
+  if (/^https?:\/\//i.test(input)) return input
+  if (provider() !== 's3' && !input.includes('..') && !input.startsWith('/')) {
+    return legacySupabaseClient().storage.from(bucket).getPublicUrl(input).data.publicUrl
+  }
+  return null
+}
+
 export async function uploadStorageObject(
   bucket: StorageBucket,
   key: string,

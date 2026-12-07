@@ -3,7 +3,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
-import { uploadStorageObject, deleteStorageObject } from '@/lib/storage/service'
+import { uploadStorageObject, deleteStorageObject, getPublicStorageUrl } from '@/lib/storage/service'
 import { prisma } from '@/lib/db/prisma'
 
 async function requireAdmin() {
@@ -21,7 +21,7 @@ function toBannerRecord(banner: {
 }) {
   return {
     id: banner.id, title: banner.title, link: banner.link,
-    image_url: banner.imageUrl, is_active: banner.isActive,
+    image_url: getPublicStorageUrl('banners', banner.imageUrl), is_active: banner.isActive,
     created_at: banner.createdAt.toISOString(),
   }
 }
@@ -72,7 +72,7 @@ export async function saveAdminBanner(form: FormData) {
         { contentType: file.type, cacheControl: '3600' },
       )
       uploadedKey = uploaded.key
-      imageUrl = uploaded.url || ''
+      imageUrl = uploaded.key
     } else if (!existing) {
       const supplied = String(form.get('image_url') || '').trim()
       if (/^https:\/\//i.test(supplied)) imageUrl = supplied

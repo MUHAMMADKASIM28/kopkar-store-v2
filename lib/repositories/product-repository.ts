@@ -1,6 +1,7 @@
 import "server-only";
 
 import { prisma } from "@/lib/db/prisma";
+import { getPublicStorageUrl } from "@/lib/storage/service";
 
 export type ProductListFilters = {
   page: number;
@@ -34,7 +35,7 @@ function toProductDto(product: Awaited<ReturnType<typeof prisma.product.findMany
     unit: product.unit,
     price: product.price,
     stock: product.stock,
-    image_url: product.imageUrl,
+    image_url: getPublicStorageUrl('products', product.imageUrl),
     description: product.description,
     is_active: product.isActive,
     created_at: product.createdAt,

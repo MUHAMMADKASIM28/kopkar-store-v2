@@ -100,7 +100,7 @@ export async function saveAdminProduct(form: FormData) {
         { contentType: file.type, cacheControl: '3600' },
       )
       uploadedPath = uploaded.key
-      imageUrl = uploaded.url || ''
+      imageUrl = uploaded.key
     }
 
     const productId = id || `P${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`

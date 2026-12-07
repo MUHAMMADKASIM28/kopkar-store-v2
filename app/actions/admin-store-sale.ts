@@ -2,6 +2,7 @@
 
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { prisma } from '@/lib/db/prisma'
+import { getPublicStorageUrl } from '@/lib/storage/service'
 
 async function getAdminIdentity() {
   const session = await getAdminSession()
@@ -30,7 +31,7 @@ export async function getAdminStoreSaleData() {
       success: true,
       products: products.map(p => ({
         id: p.id, name: p.name, brand: p.brand, category: p.category,
-        unit: p.unit, price: p.price, stock: p.stock, image_url: p.imageUrl,
+        unit: p.unit, price: p.price, stock: p.stock, image_url: getPublicStorageUrl('products', p.imageUrl),
         description: p.description, is_active: p.isActive,
         created_at: p.createdAt.toISOString(), updated_at: p.updatedAt.toISOString(),
       })),
