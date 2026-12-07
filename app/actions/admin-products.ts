@@ -4,6 +4,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { exportProducts, getProductStats, listProducts } from '@/lib/repositories/product-repository'
 
 async function getAdmin() {
   const session = await getAdminSession()
@@ -26,28 +27,22 @@ function storagePathFromUrl(value: unknown, bucket: string): string | null {
 
 export async function getAdminProducts(input: { page?: number; limit?: number; search?: string; status?: string }) {
   try {
-    const { db } = await getAdmin()
+    await getAdmin()
     const page = Math.max(1, Math.min(10000, Math.floor(Number(input.page) || 1)))
     const limit = Math.max(1, Math.min(100, Math.floor(Number(input.limit) || 20)))
-    const search = String(input.search || '').trim().slice(0, 100)
-    const status = ['Aktif', 'Nonaktif'].includes(String(input.status)) ? input.status : 'Semua'
-    let query = db.from('products').select('*', { count: 'exact' })
-    if (search) query = query.or(`name.ilike.%${search.replace(/[,%()]/g, ' ')}%,brand.ilike.%${search.replace(/[,%()]/g, ' ')}%,category.ilike.%${search.replace(/[,%()]/g, ' ')}%`)
-    if (status !== 'Semua') query = query.eq('is_active', status === 'Aktif')
-    const from = (page - 1) * limit
-    const [{ data, count, error }, { data: stats, error: statsError }] = await Promise.all([
-      query.order('name', { ascending: true }).range(from, from + limit - 1),
-      db.from('products').select('is_active,stock,price'),
+    const status = ['Aktif', 'Nonaktif'].includes(String(input.status))
+      ? (input.status as 'Aktif' | 'Nonaktif')
+      : 'Semua'
+    const [result, stats] = await Promise.all([
+      listProducts({
+        page,
+        limit,
+        search: String(input.search || '').trim().slice(0, 100),
+        status,
+      }),
+      getProductStats(),
     ])
-    if (error || statsError) throw error || statsError
-    const rows = stats || []
-    return { success: true, products: data || [], total: count || 0, stats: {
-      total: rows.length,
-      active: rows.filter(x => x.is_active).length,
-      inactive: rows.filter(x => !x.is_active).length,
-      lowStock: rows.filter(x => Number(x.stock) <= 5).length,
-      totalValue: rows.reduce((sum, x) => sum + Number(x.price || 0) * Number(x.stock || 0), 0),
-    } }
+    return { success: true, products: result.products, total: result.total, stats }
   } catch (error) {
     console.error('getAdminProducts:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Gagal memuat produk.' }
@@ -56,10 +51,9 @@ export async function getAdminProducts(input: { page?: number; limit?: number; s
 
 export async function exportAdminProducts() {
   try {
-    const { db } = await getAdmin()
-    const { data, error } = await db.from('products').select('*').order('name')
-    if (error) throw error
-    return { success: true, products: data || [] }
+    await getAdmin()
+    const products = await exportProducts()
+    return { success: true, products }
   } catch (error) {
     console.error('exportAdminProducts:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Gagal ekspor produk.' }
