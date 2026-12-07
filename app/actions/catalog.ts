@@ -35,12 +35,12 @@ function mapProduct(p: {
 }
 
 async function getActiveDiscountRows() {
-  return prisma.$queryRaw<DiscountRow[]>\`
+  return prisma.$queryRaw<DiscountRow[]>`
     SELECT id, name, type, value, scope, product_ids, start_date, end_date, is_active, created_at
     FROM public.discounts
     WHERE is_active = true
     ORDER BY created_at DESC, id DESC
-  \`
+  `
 }
 
 export async function getPublicCatalogData() {
