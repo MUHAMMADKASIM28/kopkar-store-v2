@@ -1,47 +1,75 @@
 'use server'
 
 import { createAdminClient } from '@/lib/supabase/admin'
+import { prisma } from '@/lib/db/prisma'
 import { getCustomerSession } from '@/lib/auth/customer-session'
-import { randomUUID } from 'crypto'
+import { randomUUID } from 'node:crypto'
 import { attachPaymentProofSignedUrl, getPaymentProofPath } from '@/lib/storage/payment-proof'
 
-// Parameter memberId dipertahankan sementara agar pemanggil lama tidak rusak.
+function toOrderRecord(order: any) {
+  return {
+    order_no: order.orderNo,
+    member_id: order.memberId,
+    user_email: order.userEmail,
+    user_name: order.userName,
+    fulfillment_type: order.fulfillmentType,
+    payment_method: order.paymentMethod,
+    payment_status: order.paymentStatus,
+    fulfillment_status: order.fulfillmentStatus,
+    subtotal: order.subtotal,
+    discount_id: order.discountId,
+    discount_amount: order.discountAmount,
+    total: order.total,
+    address: order.address,
+    notes: order.notes,
+    payment_proof_url: order.paymentProofUrl,
+    created_at: order.createdAt.toISOString(),
+    updated_at: order.updatedAt.toISOString(),
+    member_no: order.memberNo,
+    sap: order.sap,
+    nik: order.nik,
+    transaction_date: order.transactionDate?.toISOString() ?? null,
+    order_items: (order.items || []).map((item: any) => ({
+      id: item.id, order_no: item.orderNo, product_id: item.productId,
+      product_name: item.productName, unit: item.unit, price: item.price,
+      qty: item.qty, subtotal: item.subtotal, discount_id: item.discountId,
+      discount_name: item.discountName, discount_amount: item.discountAmount,
+    })),
+  }
+}
+
+// Parameter memberId dipertahankan agar pemanggil lama tidak rusak.
 // Kepemilikan selalu ditentukan dari cookie sesi yang diverifikasi server.
 export async function getMyOrders(_untrustedMemberId?: string) {
   const session = await getCustomerSession()
   if (!session) return []
-
-  const supabase = createAdminClient()
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*, order_items (*)')
-    .eq('member_id', session.memberId)
-    .order('created_at', { ascending: false })
-
-  if (error) {
+  try {
+    const orders = await prisma.order.findMany({
+      where: { memberId: session.memberId },
+      include: { items: true },
+      orderBy: { createdAt: 'desc' },
+    })
+    return Promise.all(orders.map(order => attachPaymentProofSignedUrl(toOrderRecord(order))))
+  } catch (error) {
     console.error('Gagal ambil pesanan:', error)
     return []
   }
-  return Promise.all((data || []).map(attachPaymentProofSignedUrl))
 }
 
 export async function getOrderByNo(orderNo: string, _untrustedMemberId?: string) {
   const session = await getCustomerSession()
-  if (!session || !orderNo) return null
-
-  const supabase = createAdminClient()
-  const { data, error } = await supabase
-    .from('orders')
-    .select('*, order_items (*)')
-    .eq('order_no', orderNo)
-    .eq('member_id', session.memberId)
-    .maybeSingle()
-
-  if (error) {
+  const safeOrderNo = String(orderNo || '').trim()
+  if (!session || !safeOrderNo || safeOrderNo.length > 80) return null
+  try {
+    const order = await prisma.order.findFirst({
+      where: { orderNo: safeOrderNo, memberId: session.memberId },
+      include: { items: true },
+    })
+    return order ? attachPaymentProofSignedUrl(toOrderRecord(order)) : null
+  } catch (error) {
     console.error('Gagal mengambil detail pesanan:', error)
     return null
   }
-  return data ? attachPaymentProofSignedUrl(data) : null
 }
 
 export async function uploadPaymentProof(
@@ -50,38 +78,35 @@ export async function uploadPaymentProof(
   file: File
 ) {
   const session = await getCustomerSession()
-  if (!session || !orderNo || !file) return { error: 'Sesi atau data tidak valid.' }
+  const safeOrderNo = String(orderNo || '').trim()
+  if (!session || !safeOrderNo || !file) return { error: 'Sesi atau data tidak valid.' }
 
   const allowedTypes: Record<string, string> = {
-    'image/jpeg': 'jpg',
-    'image/png': 'png',
-    'image/webp': 'webp',
+    'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
   }
   const extension = allowedTypes[file.type]
   if (!extension || file.size <= 0 || file.size > 5 * 1024 * 1024) {
     return { error: 'Bukti pembayaran harus berupa JPG, PNG, atau WebP maksimal 5 MB.' }
   }
 
-  const supabase = createAdminClient()
-  const { data: order, error: orderError } = await supabase
-    .from('orders')
-    .select('order_no, payment_method, payment_status, fulfillment_status, payment_proof_url')
-    .eq('order_no', orderNo)
-    .eq('member_id', session.memberId)
-    .maybeSingle()
-
-  if (orderError || !order) return { error: 'Pesanan tidak ditemukan.' }
-  if (!['qris', 'kopocket'].includes(order.payment_method)) {
+  const order = await prisma.order.findFirst({
+    where: { orderNo: safeOrderNo, memberId: session.memberId },
+    select: {
+      orderNo: true, paymentMethod: true, paymentStatus: true,
+      fulfillmentStatus: true, paymentProofUrl: true,
+    },
+  })
+  if (!order) return { error: 'Pesanan tidak ditemukan.' }
+  if (!['qris', 'kopocket'].includes(order.paymentMethod)) {
     return { error: 'Bukti pembayaran hanya berlaku untuk QRIS dan Kopocket.' }
   }
-  if (order.fulfillment_status !== 'pending') {
+  if (order.fulfillmentStatus !== 'pending') {
     return { error: 'Pesanan sudah diproses dan tidak dapat mengubah bukti pembayaran.' }
   }
-  if (!['unpaid', 'rejected', 'pending_verification'].includes(order.payment_status)) {
-    return { error: order.payment_status === 'paid' ? 'Pesanan ini sudah lunas.' : 'Status pembayaran tidak mengizinkan perubahan bukti.' }
+  if (!['unpaid', 'rejected', 'pending_verification'].includes(order.paymentStatus)) {
+    return { error: order.paymentStatus === 'paid' ? 'Pesanan ini sudah lunas.' : 'Status pembayaran tidak mengizinkan perubahan bukti.' }
   }
 
-  // Periksa signature file agar ekstensi/MIME palsu tidak langsung diterima.
   const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
   const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
   const isPng = bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
@@ -92,65 +117,98 @@ export async function uploadPaymentProof(
     return { error: 'Format isi file bukti pembayaran tidak valid.' }
   }
 
-  // Simpan bukti di root bucket dengan nama yang mudah dikenali dari nomor pesanan.
-  // Karakter di luar huruf, angka, garis bawah, dan tanda hubung dibuang.
-  const safeOrderNo = order.order_no.replace(/[^a-zA-Z0-9_-]/g, '')
-  // Gunakan nama unik agar bukti yang sedang diverifikasi tidak tertimpa sebelum perubahan database berhasil.
-  const fileName = `bukti-${safeOrderNo}-${randomUUID()}.${extension}`
-  const { error: uploadErr } = await supabase.storage
-    .from('payment-proofs')
-    .upload(fileName, file, {
-      cacheControl: '3600',
-      upsert: true,
-      contentType: file.type,
+  const safeName = order.orderNo.replace(/[^a-zA-Z0-9_-]/g, '')
+  const fileName = `bukti-${safeName}-${randomUUID()}.${extension}`
+  const storage = createAdminClient()
+  const { error: uploadError } = await storage.storage.from('payment-proofs').upload(fileName, file, {
+    cacheControl: '3600', upsert: false, contentType: file.type,
+  })
+  if (uploadError) return { error: 'Gagal mengunggah bukti pembayaran.' }
+
+  try {
+    const updated = await prisma.order.updateMany({
+      where: {
+        orderNo: safeOrderNo, memberId: session.memberId,
+        paymentStatus: order.paymentStatus, fulfillmentStatus: 'pending',
+      },
+      data: { paymentProofUrl: fileName, paymentStatus: 'pending_verification', updatedAt: new Date() },
     })
-
-  if (uploadErr) return { error: 'Gagal mengunggah bukti pembayaran.' }
-
-  // Simpan path objek, bukan signed URL berumur panjang.
-  const { data: dbData, error: dbErr } = await supabase
-    .from('orders')
-    .update({
-      payment_proof_url: fileName,
-      payment_status: 'pending_verification'
-    })
-    .eq('order_no', orderNo)
-    .eq('member_id', session.memberId)
-    .eq('payment_status', order.payment_status)
-    .eq('fulfillment_status', 'pending')
-    .select('order_no')
-    .maybeSingle()
-
-  if (dbErr || !dbData) {
-    await supabase.storage.from('payment-proofs').remove([fileName])
-    return { error: 'Status pesanan berubah. Muat ulang halaman lalu coba kembali.' }
+    if (updated.count !== 1) {
+      await storage.storage.from('payment-proofs').remove([fileName])
+      return { error: 'Status pesanan berubah. Muat ulang halaman lalu coba kembali.' }
+    }
+  } catch (error) {
+    await storage.storage.from('payment-proofs').remove([fileName])
+    console.error('Gagal menyimpan bukti pembayaran:', error)
+    return { error: 'Gagal menyimpan bukti pembayaran.' }
   }
 
-  // Hapus bukti sebelumnya hanya setelah URL bukti baru berhasil tersimpan.
-  const oldPath = getPaymentProofPath(order.payment_proof_url)
+  const oldPath = getPaymentProofPath(order.paymentProofUrl)
   if (oldPath && oldPath !== fileName) {
-    const { error: cleanupError } = await supabase.storage.from('payment-proofs').remove([oldPath])
-    if (cleanupError) console.error('Gagal membersihkan bukti pembayaran lama:', cleanupError)
+    const { error } = await storage.storage.from('payment-proofs').remove([oldPath])
+    if (error) console.error('Gagal membersihkan bukti pembayaran lama:', error)
   }
-
   return { success: true }
 }
 
 export async function cancelOrder(orderNo: string, _untrustedMemberId?: string) {
   const session = await getCustomerSession()
+  const safeOrderNo = String(orderNo || '').trim()
   if (!session) return { error: 'Sesi login tidak valid.' }
-  if (!orderNo) return { error: 'Nomor pesanan tidak valid.' }
+  if (!safeOrderNo || safeOrderNo.length > 80) return { error: 'Nomor pesanan tidak valid.' }
 
-  const supabase = createAdminClient()
-  const { data, error } = await supabase.rpc('cancel_customer_order', {
-    p_order_no: orderNo,
-    p_member_id: session.memberId,
-  })
+  try {
+    await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT order_no FROM public.orders
+        WHERE order_no = ${safeOrderNo} AND member_id = ${session.memberId}::uuid FOR UPDATE`
+      const order = await tx.order.findFirst({
+        where: { orderNo: safeOrderNo, memberId: session.memberId },
+        select: { orderNo: true, paymentStatus: true, fulfillmentStatus: true },
+      })
+      if (!order) throw new Error('Pesanan tidak ditemukan')
+      if (order.fulfillmentStatus !== 'pending' || order.paymentStatus !== 'unpaid') {
+        throw new Error('Pesanan hanya dapat dibatalkan pelanggan saat masih menunggu dan belum dibayar')
+      }
 
-  if (error) {
+      const lines = await tx.orderItem.groupBy({
+        by: ['productId'], where: { orderNo: safeOrderNo },
+        _sum: { qty: true }, _max: { productName: true },
+        orderBy: { productId: 'asc' },
+      })
+      if (lines.some(line => line.productId === null)) {
+        throw new Error('Ada item pesanan tanpa ID produk; pembatalan dihentikan')
+      }
+
+      for (const line of lines) {
+        const productId = line.productId!
+        const qty = line._sum.qty ?? 0
+        const locked = await tx.$queryRaw<Array<{ id: string; stock: number }>>`
+          SELECT id, stock FROM public.products WHERE id = ${productId} FOR UPDATE
+        `
+        if (!locked.length) throw new Error(`Produk ${productId} untuk pesanan ${safeOrderNo} tidak ditemukan`)
+        const before = locked[0].stock
+        const updated = await tx.product.update({
+          where: { id: productId },
+          data: { stock: { increment: qty }, updatedAt: new Date() },
+          select: { stock: true },
+        })
+        await tx.stockMovement.create({
+          data: {
+            productId, productName: line._max.productName,
+            stockBefore: before, type: 'cancel', qtyChange: qty,
+            balanceAfter: updated.stock, note: 'Pembatalan ' + safeOrderNo,
+          },
+        })
+      }
+      await tx.order.update({
+        where: { orderNo: safeOrderNo },
+        data: { fulfillmentStatus: 'cancelled', updatedAt: new Date() },
+      })
+    })
+    return { success: true }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Pesanan tidak dapat dibatalkan.'
     console.error('Gagal membatalkan pesanan:', error)
-    return { error: error.message || 'Pesanan tidak dapat dibatalkan.' }
+    return { error: message }
   }
-  if (!data?.success) return { error: data?.error || 'Pesanan tidak dapat dibatalkan.' }
-  return { success: true }
 }
