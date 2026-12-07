@@ -4,16 +4,25 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
-import { exportProducts, getProductStats, listProducts } from '@/lib/repositories/product-repository'
+import { prisma } from '@/lib/db/prisma'
+import {
+  exportProducts,
+  getProductStats,
+  listProducts,
+  saveProduct,
+} from '@/lib/repositories/product-repository'
 
 async function getAdmin() {
   const session = await getAdminSession()
   if (!session) throw new Error('Sesi admin tidak valid.')
-  const db = createAdminClient()
-  const { data, error } = await db.from('users').select('id,email,role')
-    .eq('id', session.userId).eq('role', 'admin').maybeSingle()
-  if (error || !data) throw new Error('Akses admin ditolak.')
-  return { db, admin: data }
+
+  const admin = await prisma.user.findFirst({
+    where: { id: session.userId, role: 'admin' },
+    select: { id: true, email: true, role: true },
+  })
+
+  if (!admin) throw new Error('Akses admin ditolak.')
+  return admin
 }
 
 function storagePathFromUrl(value: unknown, bucket: string): string | null {
@@ -63,7 +72,7 @@ export async function exportAdminProducts() {
 export async function saveAdminProduct(form: FormData) {
   let uploadedPath: string | null = null
   try {
-    const { db, admin } = await getAdmin()
+    const admin = await getAdmin()
     const id = String(form.get('id') || '').trim()
     const name = String(form.get('name') || '').trim()
     const brand = String(form.get('brand') || '').trim()
@@ -75,44 +84,61 @@ export async function saveAdminProduct(form: FormData) {
     const isActive = String(form.get('is_active')) === 'true'
     const oldImageUrl = String(form.get('old_image_url') || '')
     const file = form.get('image')
+
     if (!name || name.length > 180 || !brand || brand.length > 120 || !category || category.length > 80 || !unit || unit.length > 80 ||
         !Number.isSafeInteger(price) || price < 0 || price > 1000000000 ||
         !Number.isSafeInteger(stock) || stock < 0 || stock > 10000000) {
       throw new Error('Data produk tidak valid.')
     }
     if (id && !/^P[A-Za-z0-9_-]{2,30}$/.test(id)) throw new Error('ID produk tidak valid.')
+
     let imageUrl = String(form.get('image_url') || '').trim()
+    const storage = createAdminClient().storage
+
     if (file instanceof File && file.size > 0) {
       if (file.size > 3 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 3 MB.')
       const allowed = new Map([['image/jpeg','jpg'],['image/png','png'],['image/webp','webp']])
       const ext = allowed.get(file.type)
       if (!ext) throw new Error('Format gambar harus JPG, PNG, atau WebP.')
-      uploadedPath = `produk_${randomUUID()}. ${ext}`.replace(' ', '')
-      const { error: uploadError } = await db.storage.from('products').upload(uploadedPath, file, {
+
+      uploadedPath = `produk_${randomUUID()}.${ext}`
+      const { error: uploadError } = await storage.from('products').upload(uploadedPath, file, {
         contentType: file.type, cacheControl: '3600', upsert: false,
       })
       if (uploadError) throw uploadError
-      imageUrl = db.storage.from('products').getPublicUrl(uploadedPath).data.publicUrl
+      imageUrl = storage.from('products').getPublicUrl(uploadedPath).data.publicUrl
     }
+
     const productId = id || `P${randomUUID().replace(/-/g, '').slice(0, 12).toUpperCase()}`
-    const { data, error } = await db.rpc('admin_save_product_atomic', {
-      p_product_id: productId, p_name: name, p_brand: brand, p_category: category,
-      p_unit: unit, p_price: price, p_stock: stock, p_image_url: imageUrl || null,
-      p_description: description || null, p_is_active: isActive, p_admin_email: admin.email || 'admin',
-    })
-    if (error) throw error
+    const product = await saveProduct({
+      id: productId,
+      name,
+      brand,
+      category,
+      unit,
+      price,
+      stock,
+      imageUrl: imageUrl || null,
+      description: description || null,
+      isActive,
+    }, admin.email || 'admin')
+
+    // Remove the previous object only after the database transaction commits.
     if (uploadedPath && oldImageUrl) {
       const oldPath = storagePathFromUrl(oldImageUrl, 'products')
       if (oldPath && oldPath !== uploadedPath) {
-        const { data: refs, error: refError } = await db.from('products').select('id').eq('image_url', oldImageUrl).neq('id', productId).limit(1)
-        if (!refError && (!refs || refs.length === 0)) await db.storage.from('products').remove([oldPath])
+        const refs = await prisma.product.findFirst({
+          where: { imageUrl: oldImageUrl, id: { not: productId } },
+          select: { id: true },
+        })
+        if (!refs) await storage.from('products').remove([oldPath])
       }
     }
-    return { success: true, product: data }
+
+    return { success: true, product }
   } catch (error) {
     if (uploadedPath) {
-      const db = createAdminClient()
-      await db.storage.from('products').remove([uploadedPath])
+      await createAdminClient().storage.from('products').remove([uploadedPath])
     }
     console.error('saveAdminProduct:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Gagal menyimpan produk.' }
@@ -121,7 +147,8 @@ export async function saveAdminProduct(form: FormData) {
 
 export async function deleteAdminProduct(productId: string) {
   try {
-    const { db } = await getAdmin()
+    await getAdmin()
+    const db = createAdminClient()
     if (!/^P[A-Za-z0-9_-]{2,30}$/.test(String(productId))) throw new Error('ID produk tidak valid.')
     const { data, error } = await db.rpc('admin_delete_product_atomic', { p_product_id: productId })
     if (error) throw error
