@@ -1,31 +1,50 @@
 'use server'
 
 import { getAdminSession } from '@/lib/auth/admin-session'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { prisma } from '@/lib/db/prisma'
 
 async function getAdminIdentity() {
   const session = await getAdminSession()
   if (!session) return null
-  const adminClient = createAdminClient()
-  const { data: admin, error } = await adminClient.from('users')
-    .select('id, email').eq('id', session.userId).eq('role', 'admin').maybeSingle()
-  if (error || !admin) return null
-  return { session, admin }
+  const admin = await prisma.user.findFirst({
+    where: { id: session.userId, role: 'admin' },
+    select: { id: true, email: true },
+  })
+  return admin ? { session, admin } : null
 }
 
 export async function getAdminStoreSaleData() {
   const identity = await getAdminIdentity()
   if (!identity) return { success: false, error: 'Sesi admin tidak valid.' }
-  const client = createAdminClient()
-  const [{ data: products, error: productError }, { data: discounts, error: discountError }] = await Promise.all([
-    client.from('products').select('*').eq('is_active', true).order('name'),
-    client.from('discounts').select('*').eq('is_active', true),
-  ])
-  if (productError || discountError) {
-    console.error('Gagal memuat data penjualan toko:', productError || discountError)
+  try {
+    const [products, discounts] = await Promise.all([
+      prisma.product.findMany({ where: { isActive: true }, orderBy: { name: 'asc' } }),
+      prisma.$queryRaw<Array<{
+        id: string; name: string; type: string; value: number; scope: string;
+        product_ids: string[] | null; start_date: Date | null; end_date: Date | null;
+        is_active: boolean; created_at: Date;
+      }>>`SELECT id, name, type, value, scope, product_ids, start_date, end_date, is_active, created_at
+          FROM public.discounts WHERE is_active = true ORDER BY created_at DESC`,
+    ])
+    return {
+      success: true,
+      products: products.map(p => ({
+        id: p.id, name: p.name, brand: p.brand, category: p.category,
+        unit: p.unit, price: p.price, stock: p.stock, image_url: p.imageUrl,
+        description: p.description, is_active: p.isActive,
+        created_at: p.createdAt.toISOString(), updated_at: p.updatedAt.toISOString(),
+      })),
+      discounts: discounts.map(d => ({
+        ...d,
+        start_date: d.start_date instanceof Date ? d.start_date.toISOString().slice(0, 10) : d.start_date,
+        end_date: d.end_date instanceof Date ? d.end_date.toISOString().slice(0, 10) : d.end_date,
+        created_at: d.created_at.toISOString(),
+      })),
+    }
+  } catch (error) {
+    console.error('Gagal memuat data penjualan toko:', error)
     return { success: false, error: 'Gagal memuat produk dan promo.' }
   }
-  return { success: true, products: products || [], discounts: discounts || [] }
 }
 
 export async function recordAdminStoreSale(input: {
@@ -53,8 +72,8 @@ export async function recordAdminStoreSale(input: {
       !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
       items.length < 1 || items.length > 100 ||
       items.some(item => !item || typeof item.product_id !== 'string' ||
-        !item.product_id.trim() || !Number.isInteger(Number(item.qty)) ||
-        Number(item.qty) < 1 || Number(item.qty) > 100000)) {
+        !item.product_id.trim() || item.product_id.length > 255 ||
+        !Number.isSafeInteger(Number(item.qty)) || Number(item.qty) < 1 || Number(item.qty) > 100000)) {
     return { success: false, error: 'Data transaksi toko tidak valid.' }
   }
 
@@ -67,31 +86,117 @@ export async function recordAdminStoreSale(input: {
     return { success: false, error: 'Nama dan nomor anggota wajib diisi untuk transaksi kredit.' }
   }
 
-  // The Server Action has already validated the standalone Admin JWT/session.
-  // The service-role-only RPC recalculates prices and applies stock changes atomically.
-  const { error } = await createAdminClient().rpc('record_manual_sale_atomic', {
-    p_order_no: orderNo,
-    p_user_email: 'toko@offline.local',
-    p_user_name: customerName || 'Pelanggan Toko',
-    p_payment_method: paymentMethod,
-    p_payment_status: paymentMethod === 'kredit' ? 'unpaid' : 'paid',
-    p_notes: notes || '-',
-    p_member_no: paymentMethod === 'kredit' ? memberNo : '-',
-    p_sap: paymentMethod === 'kredit' ? sap || '-' : '-',
-    p_nik: paymentMethod === 'kredit' ? nik || '-' : '-',
-    p_discount_note: String(input.discountNote || '').slice(0, 500),
-    p_admin_email: identity.admin.email || 'admin',
-    p_items: items.map(item => ({ product_id: item.product_id, qty: Number(item.qty) })),
-    p_transaction_date: date,
-  })
-  if (error) {
-    console.error('RPC penjualan toko gagal:', error)
+  try {
+    await prisma.$transaction(async tx => {
+      const existing = await tx.order.findUnique({ where: { orderNo }, select: { orderNo: true } })
+      if (existing) throw new Error('Nomor transaksi sudah digunakan.')
+      const isCredit = paymentMethod === 'kredit'
+      const transactionDate = new Date(`${date}T00:00:00.000Z`)
+      await tx.order.create({
+        data: {
+          orderNo, transactionDate, userEmail: 'toko@offline.local',
+          userName: isCredit ? (customerName || 'Karyawan Kredit') : 'Pelanggan Toko',
+          fulfillmentType: 'store', paymentMethod,
+          paymentStatus: isCredit ? 'unpaid' : 'paid',
+          fulfillmentStatus: 'completed', subtotal: 0, discountAmount: 0,
+          discountId: null, total: 0, address: 'Toko', notes: notes || '-',
+          memberNo: isCredit ? (memberNo || '-') : '-',
+          sap: isCredit ? (sap || '-') : '-', nik: isCredit ? (nik || '-') : '-',
+        },
+      })
+
+      let subtotal = 0
+      let discountTotal = 0
+      const appliedDiscountIds = new Set<string>()
+      for (const item of items) {
+        const productId = item.product_id.trim()
+        const qty = Number(item.qty)
+        const locked = await tx.$queryRaw<Array<{
+          id: string; name: string; unit: string | null; price: number; stock: number; is_active: boolean;
+        }>>`
+          SELECT id, name, unit, price, stock, is_active
+          FROM public.products WHERE id = ${productId} FOR UPDATE
+        `
+        const product = locked[0]
+        if (!product || !product.is_active) throw new Error(`Produk ${productId} tidak ditemukan atau tidak aktif.`)
+        if (!Number.isInteger(product.price) || product.price < 0) throw new Error(`Harga produk ${product.name} tidak valid.`)
+        if (product.stock < qty) throw new Error(`Stok ${product.name} tidak mencukupi (sisa ${product.stock}).`)
+
+        const discounts = await tx.$queryRaw<Array<{ id: string; name: string; type: string; value: number }>>`
+          SELECT d.id, d.name, d.type, d.value
+          FROM public.discounts d
+          WHERE d.is_active = true
+            AND (d.start_date IS NULL OR d.start_date <= ${date}::date)
+            AND (d.end_date IS NULL OR d.end_date >= ${date}::date)
+            AND (d.scope = 'all' OR (
+              d.scope = 'selected_products'
+              AND coalesce(d.product_ids, ARRAY[]::text[]) @> ARRAY[${product.id}]::text[]
+            ))
+          ORDER BY d.created_at DESC, d.id DESC LIMIT 1
+        `
+        let discount = discounts[0] ?? null
+        let discountedUnit = product.price
+        if (discount) {
+          if (discount.type === 'percent') {
+            discountedUnit = Math.max(0, Math.round(product.price * (100 - discount.value) / 100))
+          } else if (discount.type === 'fixed') {
+            discountedUnit = Math.max(0, product.price - discount.value)
+          } else {
+            throw new Error(`Tipe diskon untuk produk ${product.name} tidak valid.`)
+          }
+          if (discountedUnit >= product.price) discount = null
+          if (!discount) discountedUnit = product.price
+        }
+
+        const lineSubtotal = product.price * qty
+        const lineDiscount = (product.price - discountedUnit) * qty
+        subtotal += lineSubtotal
+        discountTotal += lineDiscount
+        if (subtotal > 2147483647 || discountTotal > 2147483647) {
+          throw new Error('Nilai transaksi melebihi batas yang diizinkan.')
+        }
+
+        await tx.orderItem.create({
+          data: {
+            orderNo, productId: product.id, productName: product.name,
+            unit: product.unit, price: product.price, qty,
+            subtotal: lineSubtotal, discountId: discount?.id ?? null,
+            discountName: discount?.name ?? null, discountAmount: lineDiscount,
+          },
+        })
+        if (discount?.id) appliedDiscountIds.add(discount.id)
+
+        const updated = await tx.product.update({
+          where: { id: product.id },
+          data: { stock: { decrement: qty }, updatedAt: new Date() },
+          select: { stock: true },
+        })
+        await tx.stockMovement.create({
+          data: {
+            productId: product.id, productName: product.name,
+            stockBefore: product.stock, type: 'sale', qtyChange: -qty,
+            balanceAfter: updated.stock,
+            note: 'Penjualan Toko ' + orderNo,
+            userEmail: (identity.admin.email || 'admin').slice(0, 254),
+          },
+        })
+      }
+
+      const discountId = appliedDiscountIds.size === 1 ? [...appliedDiscountIds][0] : null
+      await tx.order.update({
+        where: { orderNo },
+        data: {
+          subtotal, discountAmount: discountTotal, discountId,
+          total: subtotal - discountTotal, updatedAt: new Date(),
+        },
+      })
+    })
+    return { success: true }
+  } catch (error) {
+    console.error('Transaksi toko gagal:', error)
     return {
       success: false,
-      error: error.code === 'PGRST202'
-        ? 'Fungsi transaksi aman belum tersedia. Hubungi administrator; transaksi tidak disimpan.'
-        : error.message || 'Transaksi toko gagal disimpan.',
+      error: error instanceof Error ? error.message : 'Transaksi toko gagal disimpan.',
     }
   }
-  return { success: true }
 }
