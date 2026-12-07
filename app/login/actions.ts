@@ -26,7 +26,7 @@ export async function loginMember(formData: { no_ang: string, sap: string, nik: 
 
   try {
     const member = await prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${no_ang}), hashtext(${ipAddress || 'unknown'}))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${no_ang}), hashtext(${ipAddress || 'unknown'}))`
       const failures = await tx.loginAttempt.count({
         where: {
           noAnggota: no_ang, success: false, attemptedAt: { gte: windowStart },
