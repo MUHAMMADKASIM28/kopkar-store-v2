@@ -4,6 +4,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { uploadStorageObject, deleteStorageObject } from '@/lib/storage/service'
+import { hasValidImageSignature } from '@/lib/storage/validation'
 import { prisma } from '@/lib/db/prisma'
 import {
   deleteProduct,
@@ -84,16 +85,21 @@ export async function saveAdminProduct(form: FormData) {
     }
     if (id && !/^P[A-Za-z0-9_-]{2,30}$/.test(id)) throw new Error('ID produk tidak valid.')
 
-    let imageUrl = String(form.get('image_url') || '').trim()
     const existingProduct = id ? await prisma.product.findUnique({ where: { id }, select: { imageUrl: true } }) : null
     if (id && !existingProduct) throw new Error('Produk tidak ditemukan.')
     const previousImageUrl = existingProduct?.imageUrl || null
+    let imageUrl = previousImageUrl || ''
+    if (!id) {
+      const suppliedImageUrl = String(form.get('image_url') || '').trim()
+      if (/^https:\/\//i.test(suppliedImageUrl)) imageUrl = suppliedImageUrl
+    }
 
     if (file instanceof File && file.size > 0) {
       if (file.size > 3 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 3 MB.')
       const allowed = new Map([['image/jpeg','jpg'],['image/png','png'],['image/webp','webp']])
       const ext = allowed.get(file.type)
       if (!ext) throw new Error('Format gambar harus JPG, PNG, atau WebP.')
+      if (!(await hasValidImageSignature(file))) throw new Error('Isi file gambar tidak sesuai dengan format yang dipilih.')
 
       const uploaded = await uploadStorageObject(
         'products', `produk_${randomUUID()}.${ext}`, file,

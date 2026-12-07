@@ -4,6 +4,7 @@ import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
 import { uploadStorageObject, deleteStorageObject, getPublicStorageUrl } from '@/lib/storage/service'
+import { hasValidImageSignature } from '@/lib/storage/validation'
 import { prisma } from '@/lib/db/prisma'
 
 async function requireAdmin() {
@@ -67,6 +68,7 @@ export async function saveAdminBanner(form: FormData) {
       const types = new Map([['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']])
       const ext = types.get(file.type)
       if (!ext) throw new Error('Format gambar harus JPG, PNG, atau WebP.')
+      if (!(await hasValidImageSignature(file))) throw new Error('Isi file gambar tidak sesuai dengan format yang dipilih.')
       const uploaded = await uploadStorageObject(
         'banners', `banner_${randomUUID()}.${ext}`, file,
         { contentType: file.type, cacheControl: '3600' },
