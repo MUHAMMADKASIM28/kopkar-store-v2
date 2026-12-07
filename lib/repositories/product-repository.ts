@@ -9,6 +9,22 @@ export type ProductListFilters = {
   status: "Semua" | "Aktif" | "Nonaktif";
 };
 
+export type SaveProductInput = {
+  id: string;
+  name: string;
+  brand: string;
+  category: string;
+  unit: string;
+  price: number;
+  stock: number;
+  imageUrl: string | null;
+  description: string | null;
+  isActive: boolean;
+};
+
+/**
+ * Map database fields to the DTO already consumed by the admin UI.
+ */
 function toProductDto(product: Awaited<ReturnType<typeof prisma.product.findMany>>[number]) {
   return {
     id: product.id,
@@ -28,8 +44,6 @@ function toProductDto(product: Awaited<ReturnType<typeof prisma.product.findMany
 
 /**
  * Read-only product persistence boundary.
- * Existing write operations remain on their current atomic database functions
- * until equivalent transactional Prisma services are implemented and tested.
  */
 export async function listProducts(filters: ProductListFilters) {
   const search = filters.search.trim().slice(0, 100);
@@ -84,4 +98,91 @@ export async function getProductStats() {
       0,
     ),
   };
+}
+
+/**
+ * Create or update a product and record any manual stock adjustment atomically.
+ * The row lock preserves the same stock-before/after invariant as the former RPC.
+ */
+export async function saveProduct(input: SaveProductInput, adminEmail: string) {
+  return prisma.$transaction(async (tx) => {
+    const existing = await tx.$queryRaw<Array<{ id: string; stock: number }>>`
+      SELECT id, stock
+      FROM public.products
+      WHERE id = ${input.id}
+      FOR UPDATE
+    `;
+
+    const previous = existing[0];
+    const now = new Date();
+
+    if (previous) {
+      await tx.product.update({
+        where: { id: input.id },
+        data: {
+          name: input.name.trim(),
+          brand: input.brand.trim(),
+          category: input.category.trim(),
+          unit: input.unit.trim(),
+          price: input.price,
+          stock: input.stock,
+          imageUrl: input.imageUrl,
+          description: input.description,
+          isActive: input.isActive,
+          updatedAt: now,
+        },
+      });
+
+      const difference = input.stock - previous.stock;
+      if (difference !== 0) {
+        await tx.stockMovement.create({
+          data: {
+            productId: input.id,
+            productName: input.name.trim(),
+            stockBefore: previous.stock,
+            type: difference > 0 ? "manual_in" : "manual_out",
+            qtyChange: difference,
+            balanceAfter: input.stock,
+            note: "Koreksi/Restock Manual Admin",
+            userEmail: (adminEmail || "admin").slice(0, 254),
+          },
+        });
+      }
+
+      return { id: input.id, created: false };
+    }
+
+    await tx.product.create({
+      data: {
+        id: input.id,
+        name: input.name.trim(),
+        brand: input.brand.trim(),
+        category: input.category.trim(),
+        unit: input.unit.trim(),
+        price: input.price,
+        stock: input.stock,
+        imageUrl: input.imageUrl,
+        description: input.description,
+        isActive: input.isActive,
+        updatedAt: now,
+      },
+    });
+
+    if (input.stock > 0) {
+      await tx.stockMovement.create({
+        data: {
+          productId: input.id,
+          productName: input.name.trim(),
+          stockBefore: 0,
+          type: "manual_in",
+          qtyChange: input.stock,
+          balanceAfter: input.stock,
+          note: "Produk Baru Ditambahkan",
+          userEmail: (adminEmail || "admin").slice(0, 254),
+        },
+      });
+    }
+
+    return { id: input.id, created: true };
+  });
 }
