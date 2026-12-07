@@ -20,9 +20,9 @@ export async function loginAdmin(email: string, password: string) {
 
   try {
     const result = await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'admin-email:' + cleanEmail}, 0))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'admin-email:' + cleanEmail}, 0))::text`
       if (ipAddress) {
-        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'admin-ip:' + ipAddress}, 0))`
+        await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'admin-ip:' + ipAddress}, 0))::text`
       }
 
       const emailFailures = await tx.adminLoginAttempt.count({
