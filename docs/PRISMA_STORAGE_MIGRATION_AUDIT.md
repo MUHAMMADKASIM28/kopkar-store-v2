@@ -110,3 +110,18 @@ Implikasi implementasi:
 - Migrasi produk dan banner tidak hanya mengganti query ORM; pengelolaan object harus dipindahkan ke StorageService dan menjaga pemeriksaan referensi sebelum delete.
 - Admin update order, checkout, cancel order, manual sale, dan simpan/hapus produk harus mempertahankan atomicity. Jangan memecah langkah transaksi menjadi beberapa query Prisma terpisah tanpa transaction boundary yang setara.
 - Login customer perlu desain ulang rate-limit dan pembuatan sesi dalam transaksi yang aman sebelum RPC lama dihentikan.
+
+
+## Pemeriksaan fungsi PostgreSQL live (read-only)
+
+Pemeriksaan katalog `pg_proc` dan `has_function_privilege` pada project Supabase menemukan fungsi `SECURITY DEFINER` yang masih dapat dieksekusi oleh role `authenticated`:
+
+- `admin_update_order(text, text, text)`
+- `record_manual_sale_atomic(...)`
+- `is_admin_user()`
+
+Dua fungsi mutasi pertama harus menjadi prioritas audit otorisasi. Source aplikasi memanggil RPC admin melalui server-side Supabase client; sebelum memindahkannya, pastikan tidak ada jalur browser/client yang memerlukan grant `authenticated`. Fungsi `is_admin_user()` adalah helper kebijakan/otorisasi dan perlu dipertahankan sesuai kebutuhan RLS. Tidak ada grant yang diubah pada pemeriksaan ini.
+
+Fungsi live yang teridentifikasi dan perlu dipertahankan atau diganti dengan transaksi Prisma mencakup `admin_delete_product_atomic`, `admin_save_product_atomic`, `admin_update_order`, `authenticate_admin_with_rate_limit`, `authenticate_member_with_rate_limit`, `cancel_customer_order`, `checkout_order`, dua overload `create_customer_session`, `record_manual_sale_atomic`, `touch_customer_session`, dan `verify_member_login`. Fungsi trigger/helper seperti `notify_order_realtime_change` dan `sync_order_member_identity` juga perlu diperiksa bersama trigger yang menggunakannya.
+
+Catatan: `create_new_order` masih ada di database dan bukan SECURITY DEFINER; perlu dipastikan apakah masih direferensikan oleh aplikasi sebelum diputuskan untuk dipertahankan atau dipensiunkan. Tidak ada function, grant, trigger, atau tabel yang diubah.
