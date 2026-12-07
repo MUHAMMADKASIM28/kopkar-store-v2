@@ -36,20 +36,43 @@ function getS3Bucket(bucket: StorageBucket) {
   return value
 }
 
+// S3 treats keys as opaque strings, but reject malformed paths so an untrusted
+// database value cannot address unexpected keys or create ambiguous public URLs.
+function isSafeObjectKey(value: string): boolean {
+  if (
+    !value ||
+    value.length > 1024 ||
+    value.startsWith('/') ||
+    value.includes('\\') ||
+    /[\u0000-\u001f\u007f]/.test(value)
+  ) return false
+
+  return value.split('/').every(segment =>
+    segment.length > 0 && segment !== '.' && segment !== '..'
+  )
+}
+
 function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
-  if (value.startsWith('s3/')) return value
+  if (value.startsWith('s3/')) return isSafeObjectKey(value) ? value : null
+
   const publicBase = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
   const normalizedBase = publicBase?.replace(/\/$/, '')
-  if (normalizedBase && value.startsWith(normalizedBase + '/')) {
-    return decodeURIComponent(value.slice(normalizedBase.length + 1))
+  if (!normalizedBase || !value.startsWith(normalizedBase + '/')) return null
+
+  try {
+    const encodedKey = value.slice(normalizedBase.length + 1)
+    const key = encodedKey.split('/').map(segment => decodeURIComponent(segment)).join('/')
+    return isSafeObjectKey(key) ? key : null
+  } catch {
+    return null
   }
-  return null
 }
 
 function publicUrl(bucket: StorageBucket, key: string) {
   const envName = `S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`
   const base = process.env[envName]
   if (!base) throw new Error(`Environment ${envName} wajib diatur untuk gambar publik.`)
+  if (!isSafeObjectKey(key)) throw new Error('Object key Storage tidak valid.')
   return `${base.replace(/\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
 }
 
@@ -59,18 +82,26 @@ export async function uploadStorageObject(
   file: File,
   options: UploadOptions,
 ): Promise<{ key: string; url: string | null }> {
-  const objectKey = `s3/${key.replace(/^\/+/, '')}`
+  const normalizedKey = key.replace(/^\/+/, '')
+  if (!isSafeObjectKey(normalizedKey) || normalizedKey.startsWith('s3/')) {
+    throw new Error('Object key Storage tidak valid.')
+  }
+  const objectKey = `s3/${normalizedKey}`
   if (bucket !== 'payment-proofs') {
     const envName = `S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`
     if (!process.env[envName]) throw new Error(`Environment ${envName} wajib diatur untuk gambar publik.`)
   }
   const body = Buffer.from(await file.arrayBuffer())
+  // Payment proofs are private and must not be retained by shared/browser caches.
+  const cacheControl = bucket === 'payment-proofs'
+    ? 'private, no-store'
+    : (options.cacheControl || '3600')
   await getS3Client().send(new PutObjectCommand({
     Bucket: getS3Bucket(bucket),
     Key: objectKey,
     Body: body,
     ContentType: options.contentType,
-    CacheControl: options.cacheControl || '3600',
+    CacheControl: cacheControl,
   }))
   return {
     key: objectKey,
@@ -97,7 +128,7 @@ export async function createStorageDownloadUrl(
   expiresInSeconds = 300,
 ): Promise<string | null> {
   const key = s3ObjectKey(bucket, value)
-  if (!key) return /^https?:\/\//i.test(value) ? value : null
+  if (!key) return /^https:\/\//i.test(value) ? value : null
   const command = new GetObjectCommand({ Bucket: getS3Bucket(bucket), Key: key })
   return getSignedUrl(getS3Client(), command, {
     expiresIn: Math.max(60, Math.min(expiresInSeconds, 604800)),
