@@ -43,8 +43,8 @@ function isSafeObjectKey(value: string): boolean {
     !value ||
     value.length > 1024 ||
     value.startsWith('/') ||
-    value.includes('\\\\') ||
-    /[\\u0000-\\u001f\\u007f]/.test(value)
+    value.includes('\\') ||
+    /[\u0000-\u001f\u007f]/.test(value)
   ) return false
 
   return value.split('/').every(segment =>
@@ -56,7 +56,7 @@ function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
   if (value.startsWith('s3/')) return isSafeObjectKey(value) ? value : null
 
   const publicBase = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
-  const normalizedBase = publicBase?.replace(/\\/$/, '')
+  const normalizedBase = publicBase?.replace(/\/$/, '')
   if (!normalizedBase || !value.startsWith(normalizedBase + '/')) return null
 
   try {
@@ -89,7 +89,7 @@ export async function uploadStorageObject(
   file: File,
   options: UploadOptions,
 ): Promise<{ key: string; url: string | null }> {
-  const normalizedKey = key.replace(/^\\/+/, '')
+  const normalizedKey = key.replace(/^\/+/, '')
   if (!isSafeObjectKey(normalizedKey) || normalizedKey.startsWith('s3/')) {
     throw new Error('Object key Storage tidak valid.')
   }
@@ -145,7 +145,7 @@ export async function createStorageDownloadUrl(
   expiresInSeconds = 300,
 ): Promise<string | null> {
   const key = s3ObjectKey(bucket, value)
-  if (!key) return /^https:\\/\\//i.test(value) ? value : null
+  if (!key) return /^https:\/\//i.test(value) ? value : null
   return signedUrlForKey(bucket, key, expiresInSeconds)
 }
 
@@ -159,7 +159,7 @@ export function getPublicStorageUrl(
   const key = s3ObjectKey(bucket, input)
   if (key) return publicUrl(bucket, key)
   // Keep legacy public links readable until the one-time copy script updates DB references.
-  if (/^https?:\\/\\//i.test(input)) return input
+  if (/^https?:\/\//i.test(input)) return input
   return null
 }
 
