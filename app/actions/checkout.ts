@@ -125,7 +125,7 @@ export async function processCheckout(
         SELECT 'ORD-ON-' || to_char(clock_timestamp() AT TIME ZONE 'Asia/Makassar', 'YYMMDD') || '-' AS prefix
       `
       const prefix = prefixRows[0].prefix
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix})::bigint)`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${prefix})::bigint)::text`
       let generatedOrderNo = ''
       for (let attempt = 0; attempt < 20; attempt++) {
         const suffix = Math.floor(Math.random() * 1_000_000).toString().padStart(6, '0')
