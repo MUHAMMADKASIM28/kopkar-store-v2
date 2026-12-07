@@ -3,7 +3,10 @@
 -- Existing admin rows and credentials are preserved.
 BEGIN;
 
-DO $$
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
+DO $
 BEGIN
   IF EXISTS (
     SELECT 1

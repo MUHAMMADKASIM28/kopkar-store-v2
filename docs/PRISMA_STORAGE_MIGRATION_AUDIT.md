@@ -9,8 +9,7 @@ Dokumen ini adalah peta kerja, bukan izin menjalankan migrasi atau mengubah data
 
 - Semua akses PostgreSQL aplikasi pada target akhir menggunakan Prisma.
 - Supabase PostgreSQL tetap menjadi provider database sementara.
-- Supabase Storage tetap menjadi provider object storage sementara melalui adapter Storage Service.
-- AWS SDK S3 menjadi implementasi storage provider; target masa depan MinIO atau Cloudflare R2.
+- AWS SDK S3 menjadi satu-satunya provider object storage runtime; target MinIO, Cloudflare R2, atau AWS S3.
 - Business logic tidak boleh mengimpor Supabase SDK atau AWS SDK secara langsung.
 - Simpan object key stabil di database, bukan URL publik/signed provider.
 - Tidak menjalankan `db push`, `migrate deploy`, perubahan DDL produksi, pemindahan objek, penghapusan bucket, atau penghapusan Supabase Auth sebelum rencana cutover ditinjau dan diuji.
@@ -52,8 +51,7 @@ File yang sudah diperiksa:
 
 Target abstraksi:
 - `StorageService` dengan operasi upload, delete, dan create download URL.
-- Implementasi sementara Supabase Storage.
-- Implementasi S3-compatible melalui AWS SDK.
+- Implementasi S3-compatible melalui AWS SDK; tidak ada Supabase SDK di runtime.
 - Konfigurasi bucket, endpoint, region, credentials, public/private mode melalui environment.
 - Database menyimpan object key; konversi key menjadi URL dilakukan oleh storage adapter.
 
@@ -179,13 +177,20 @@ Pengujian wajib setelah pull lokal: TypeScript, production build, tambah produk 
 
 ## Status implementasi pada branch (2026-12-07)
 
-- Prisma runtime dipakai untuk customer login/session, admin login/session, profil,
-  cart, alamat, katalog/CRUD produk, diskon, dashboard, banner records, admin order
-  reads/status changes, customer order reads/cancellation, checkout, dan penjualan toko.
-- Object storage telah diberi service adapter dengan jalur S3-compatible untuk upload
-  baru dan jalur kompatibilitas Supabase Storage untuk objek lama. Ini masih fase
-  transisi; Supabase SDK belum dapat dihapus sampai semua objek lama dipindahkan dan
-  diverifikasi.
+- Seluruh Server Action database dan seluruh halaman customer/admin yang sebelumnya
+  memakai Supabase JS sudah dipindahkan ke Prisma atau Server Action Prisma.
+- Proxy tidak lagi mengakses Supabase; validasi sesi final dilakukan server-side
+  melalui Prisma.
+- Tidak ada Supabase SDK di runtime aplikasi. Upload, delete, URL publik, dan signed
+  URL menggunakan AWS SDK S3-compatible.
+- File legacy Supabase Storage harus disalin sebelum bukti pembayaran lama dapat
+  ditandatangani ulang. Jalankan `npm run storage:migrate:s3` untuk dry-run, lalu
+  `npm run storage:migrate:s3 -- --apply` setelah environment S3 dan Supabase sumber
+  disiapkan. Script memverifikasi SHA-256 dan tidak menghapus objek sumber.
+- Database `DATABASE_URL` masih bisa menunjuk ke Supabase PostgreSQL sebagai provider
+  sementara; aplikasi memakai Prisma dan tidak bergantung pada Supabase API/Auth.
+  Perpindahan PostgreSQL ke VPS dilakukan dengan backup/restore dan cutover terpisah.
 - Admin account create/list/update memakai Prisma. Pembuatan akun baru membutuhkan
   manual SQL cutover draft untuk melepaskan FK lama ke auth.users. Draft tidak dijalankan.
-- Belum ada runtime build/test hasil terbaru yang disahkan untuk commit terakhir.
+- CI terbaru sedang memvalidasi schema, TypeScript, dan production build; jangan
+  menganggap lulus sampai status workflow menyatakan success.

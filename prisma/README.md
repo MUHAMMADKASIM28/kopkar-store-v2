@@ -77,3 +77,13 @@ object and URL available until verification and rollback windows have passed.
 6. Plan Supabase Auth, Storage, and Realtime cutovers separately.
 
 No database DDL or data mutation is part of this baseline.
+
+
+## Standalone application runtime
+
+Application code uses Prisma for PostgreSQL and the AWS SDK S3-compatible storage
+service. Supabase JS/SSR SDKs are not part of the application runtime. The one-time
+object copy script is the only part that needs source Supabase URL and service-role
+credentials. The application database may still temporarily be hosted by Supabase
+PostgreSQL through DATABASE_URL; this is a provider setting, not a Supabase API
+dependency.
