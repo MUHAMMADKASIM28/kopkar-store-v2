@@ -43,8 +43,8 @@ function isSafeObjectKey(value: string): boolean {
     !value ||
     value.length > 1024 ||
     value.startsWith('/') ||
-    value.includes('\\') ||
-    /[\u0000-\u001f\u007f]/.test(value)
+    value.includes('\\\\') ||
+    /[\\u0000-\\u001f\\u007f]/.test(value)
   ) return false
 
   return value.split('/').every(segment =>
@@ -56,7 +56,7 @@ function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
   if (value.startsWith('s3/')) return isSafeObjectKey(value) ? value : null
 
   const publicBase = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
-  const normalizedBase = publicBase?.replace(/\/$/, '')
+  const normalizedBase = publicBase?.replace(/\\/$/, '')
   if (!normalizedBase || !value.startsWith(normalizedBase + '/')) return null
 
   try {
@@ -73,7 +73,14 @@ function publicUrl(bucket: StorageBucket, key: string) {
   const base = process.env[envName]
   if (!base) throw new Error(`Environment ${envName} wajib diatur untuk gambar publik.`)
   if (!isSafeObjectKey(key)) throw new Error('Object key Storage tidak valid.')
-  return `${base.replace(/\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
+  return `${base.replace(/\\/$/, '')}/${key.split('/').map(encodeURIComponent).join('/')}`
+}
+
+function signedUrlForKey(bucket: StorageBucket, key: string, expiresInSeconds: number) {
+  const command = new GetObjectCommand({ Bucket: getS3Bucket(bucket), Key: key })
+  return getSignedUrl(getS3Client(), command, {
+    expiresIn: Math.max(60, Math.min(expiresInSeconds, 604800)),
+  })
 }
 
 export async function uploadStorageObject(
@@ -82,7 +89,7 @@ export async function uploadStorageObject(
   file: File,
   options: UploadOptions,
 ): Promise<{ key: string; url: string | null }> {
-  const normalizedKey = key.replace(/^\/+/, '')
+  const normalizedKey = key.replace(/^\\/+/, '')
   if (!isSafeObjectKey(normalizedKey) || normalizedKey.startsWith('s3/')) {
     throw new Error('Object key Storage tidak valid.')
   }
@@ -122,17 +129,24 @@ export async function deleteStorageObject(bucket: StorageBucket, value: string |
   }))
 }
 
+export async function createStorageDownloadUrlForObjectKey(
+  bucket: StorageBucket,
+  key: string,
+  expiresInSeconds = 300,
+): Promise<string | null> {
+  // This explicit-key entry point is for trusted, validated legacy object paths.
+  if (!isSafeObjectKey(key)) return null
+  return signedUrlForKey(bucket, key, expiresInSeconds)
+}
+
 export async function createStorageDownloadUrl(
   bucket: StorageBucket,
   value: string,
   expiresInSeconds = 300,
 ): Promise<string | null> {
   const key = s3ObjectKey(bucket, value)
-  if (!key) return /^https:\/\//i.test(value) ? value : null
-  const command = new GetObjectCommand({ Bucket: getS3Bucket(bucket), Key: key })
-  return getSignedUrl(getS3Client(), command, {
-    expiresIn: Math.max(60, Math.min(expiresInSeconds, 604800)),
-  })
+  if (!key) return /^https:\\/\\//i.test(value) ? value : null
+  return signedUrlForKey(bucket, key, expiresInSeconds)
 }
 
 export function getPublicStorageUrl(
@@ -145,7 +159,7 @@ export function getPublicStorageUrl(
   const key = s3ObjectKey(bucket, input)
   if (key) return publicUrl(bucket, key)
   // Keep legacy public links readable until the one-time copy script updates DB references.
-  if (/^https?:\/\//i.test(input)) return input
+  if (/^https?:\\/\\//i.test(input)) return input
   return null
 }
 
