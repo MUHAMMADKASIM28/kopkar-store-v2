@@ -1,6 +1,6 @@
 import 'server-only'
 
-import { createStorageDownloadUrl } from '@/lib/storage/service'
+import { createStorageDownloadUrlForObjectKey } from '@/lib/storage/service'
 
 const BUCKET = 'payment-proofs'
 const SIGNED_URL_TTL_SECONDS = 5 * 60
@@ -40,7 +40,7 @@ export function getPaymentProofPath(value: string | null | undefined): string | 
 export async function createPaymentProofSignedUrl(value: string | null | undefined): Promise<string | null> {
   const path = getPaymentProofPath(value)
   if (!path) return null
-  const url = await createStorageDownloadUrl(BUCKET, path, SIGNED_URL_TTL_SECONDS)
+  const url = await createStorageDownloadUrlForObjectKey(BUCKET, path, SIGNED_URL_TTL_SECONDS)
   if (!url) console.error('Gagal membuat signed URL bukti pembayaran.')
   return url
 }
