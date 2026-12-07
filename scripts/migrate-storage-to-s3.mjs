@@ -97,6 +97,7 @@ async function copyAndVerify(bucket, key) {
     Body: bytes,
     ContentLength: bytes.length,
     ContentType: contentType,
+    CacheControl: bucket === 'payment-proofs' ? 'private, no-store' : '3600',
     Metadata: { sha256: checksum },
   }))
   const head = await s3.send(new HeadObjectCommand({
