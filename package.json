@@ -14,7 +14,6 @@
     "storage:migrate:s3": "node scripts/migrate-storage-to-s3.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.119.2",
     "clsx": "^2.1.1",
     "lucide-react": "^1.78.0",
     "next": "16.4.6",
