@@ -1,49 +1,79 @@
 # Prisma schema baseline
 
-This schema is a read-only snapshot of the existing `public` schema in the Kopkar Store
-Supabase PostgreSQL project, captured on 2026-12-07. It is not a migration and is not
-connected to application runtime yet.
+Read-only snapshot of the existing Supabase PostgreSQL `public` schema, inspected on
+2026-12-07. It describes the live database and is not a migration. The snapshot includes
+17 application tables and their columns, primary keys, ordinary foreign keys, and the
+relations needed by Prisma Client.
 
-## Safety rules
+## Safety
 
-- Do not run `prisma migrate dev`, `prisma migrate deploy`, or any DDL against the
-  production database as part of this baseline step.
-- Do not run `prisma db push` against the existing database.
-- Do not use this snapshot as a migration source until the differences below have been
-  resolved and reviewed.
-- Existing Supabase SQL functions, triggers, RLS policies, Storage policies, and their
-  grants are not represented by Prisma models. They must be inventoried and migrated
-  deliberately; do not drop them as a side effect of a Prisma schema diff.
+- Never run `prisma migrate dev`, `prisma migrate deploy`, or `prisma db push` against
+  the production database as part of this baseline.
+- Do not use `prisma db pull` with write options or apply generated DDL without review.
+- SQL functions, triggers, RLS policies, Storage policies, grants, publication settings,
+  CHECK constraints, and partial indexes are not fully represented by Prisma models.
+  Preserve and review them separately.
+- No application code has been switched to Prisma yet. Existing Supabase access remains
+  in place until each feature has been migrated and tested.
 
-## Known differences that require explicit handling
+## Known provider dependencies
 
-1. `public.users.id` and `public.admin_sessions.user_id` currently reference
-   `auth.users(id)`. These provider-specific foreign keys are intentionally not
-   represented as application relations here. The data must be preserved while those
-   constraints are removed in a later, reviewed Supabase-to-standalone cutover.
-2. `discounts.product_ids` is a nullable PostgreSQL `text[]`. Prisma ORM 7 does not
-   support nullable scalar-list fields, so it is declared as `Unsupported("text[]")?`.
-   Until the column is normalized in a separately approved migration, access it only
-   through parameterized Prisma raw SQL and handle SQL NULL explicitly.
-3. PostgreSQL CHECK constraints are not represented in this schema. Preserve their
-   definitions in reviewed SQL migrations and add matching application validation.
-4. Partial and expression indexes are not fully representable in Prisma Schema Language
-   7. This includes the rate-limit indexes, active-product category index, default-address
-   partial unique index, and the lower/trim expression indexes. Preserve them in SQL and
-   verify them after every schema migration.
-5. The live database currently contains legacy Supabase Storage URLs in product images,
-   banners, and payment proofs. These must be converted to stable object keys before
-   changing the storage provider. Do not overwrite or discard the original values until
-   the objects have been copied and verified.
+1. `public.users.id` references `auth.users(id)`.
+2. `public.admin_sessions.user_id` references `auth.users(id)`.
+3. `public.admin_credentials.user_id` references `public.users(id)`.
 
-## Next implementation steps
+The first two foreign keys intentionally are not modelled as Prisma application
+relations. Removing them requires a separate reviewed data-preserving cutover. Do not
+drop or rewrite these constraints as part of Prisma setup.
 
-1. Pin a supported Prisma ORM 7 toolchain and Node.js 24 LTS for development/CI.
-2. Generate and validate Prisma Client from this schema without connecting it to production.
-3. Establish the existing-database migration baseline without executing DDL.
-4. Implement repositories/services and migrate application database access incrementally.
-5. Implement the S3-compatible Storage Service and a verified object-key migration.
-6. Only after tests pass, plan the Supabase Auth and Storage cutover separately.
+## PostgreSQL types and constraints
 
-The application must continue using the existing database and storage paths until each
-migration stage is complete and verified.
+- `discounts.product_ids` is nullable `text[]`. It is declared as
+  `Unsupported("text[]")?` because Prisma ORM 7 cannot model a nullable scalar list.
+  Until this is normalized in a separately approved migration, use parameterized Prisma
+  raw SQL and handle SQL NULL explicitly.
+- Database CHECK constraints must remain in SQL and must be mirrored by application
+  validation. Current checks include:
+  - `admin_sessions`: expiry after creation; token hash is 64 lowercase hex characters.
+  - `discounts`: type, positive value, percent maximum, scope and product_ids consistency.
+  - `order_items`: non-negative price/subtotal/discount and positive quantity.
+  - `orders`: non-negative subtotal/total/discount, allowed fulfillment/payment values.
+  - `products`: non-negative price and stock.
+  - `stock_movements`: allowed movement type and balance arithmetic.
+  - `users`: role must be `admin`.
+
+## Indexes not represented exactly in Prisma Schema Language
+
+The following indexes are partial or expression indexes and must be preserved by reviewed
+SQL migrations; do not recreate them as ordinary Prisma indexes because that changes
+their semantics:
+
+- `admin_login_attempts_email_recent_idx`
+- `admin_login_attempts_ip_recent_idx`
+- `admin_sessions_auth_session_id_idx`
+- `login_attempts_ip_failed_recent_idx`
+- `login_attempts_member_failed_recent_idx`
+- `products_category`
+- `uq_user_addresses_default`
+
+Other ordinary indexes and unique indexes are represented in the Prisma schema where
+possible. Compare against `pg_indexes` after every future migration.
+
+## Storage migration requirement
+
+The live database contains legacy Supabase Storage URLs in product images, banners,
+and payment proofs. A read-only audit counted 13 legacy Supabase URLs in
+`orders.payment_proof_url`. Convert values to stable object keys only after copying each
+object to the destination S3-compatible provider and verifying its content. Keep the old
+object and URL available until verification and rollback windows have passed.
+
+## Next steps
+
+1. Validate this schema with the pinned Prisma ORM 7 CLI and generate Prisma Client.
+2. Configure a Prisma PostgreSQL driver adapter without switching any existing query.
+3. Establish a non-destructive migration baseline and compare it with the live schema.
+4. Migrate repositories/services incrementally, preserving transaction invariants.
+5. Add an S3-compatible Storage Service and migrate objects with verification.
+6. Plan Supabase Auth, Storage, and Realtime cutovers separately.
+
+No database DDL or data mutation is part of this baseline.
