@@ -93,7 +93,7 @@ export async function uploadStorageObject(
       CacheControl: options.cacheControl || '3600',
     }))
     if (bucket === 'payment-proofs') return { key: objectKey, url: null }
-    return { key: objectKey, url: `${publicBase.replace(/\/$/, '')}/${objectKey.split('/').map(encodeURIComponent).join('/')}` }
+    return { key: objectKey, url: `${publicBase!.replace(/\/$/, '')}/${objectKey.split('/').map(encodeURIComponent).join('/')}` }
   }
 
   const client = legacySupabaseClient()

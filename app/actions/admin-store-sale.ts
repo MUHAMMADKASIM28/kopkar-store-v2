@@ -36,6 +36,7 @@ export async function getAdminStoreSaleData() {
       })),
       discounts: discounts.map(d => ({
         ...d,
+        type: d.type as 'percent' | 'fixed',
         start_date: d.start_date instanceof Date ? d.start_date.toISOString().slice(0, 10) : d.start_date,
         end_date: d.end_date instanceof Date ? d.end_date.toISOString().slice(0, 10) : d.end_date,
         created_at: d.created_at.toISOString(),
