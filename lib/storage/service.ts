@@ -1,6 +1,5 @@
 import 'server-only'
 
-import { createHash } from 'node:crypto'
 import {
   DeleteObjectCommand,
   PutObjectCommand,
@@ -81,6 +80,10 @@ export async function uploadStorageObject(
 ): Promise<{ key: string; url: string | null }> {
   if (provider() === 's3') {
     const objectKey = `s3/${key.replace(/^\/+/, '')}`
+    const publicBase = bucket === 'payment-proofs' ? null : process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
+    if (bucket !== 'payment-proofs' && !publicBase) {
+      throw new Error(`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()} wajib diatur untuk gambar publik.`)
+    }
     const body = Buffer.from(await file.arrayBuffer())
     await getS3Client().send(new PutObjectCommand({
       Bucket: getS3Bucket(bucket),
@@ -90,10 +93,6 @@ export async function uploadStorageObject(
       CacheControl: options.cacheControl || '3600',
     }))
     if (bucket === 'payment-proofs') return { key: objectKey, url: null }
-    const publicBase = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
-    if (!publicBase) {
-      throw new Error(`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()} wajib diatur untuk gambar publik.`)
-    }
     return { key: objectKey, url: `${publicBase.replace(/\/$/, '')}/${objectKey.split('/').map(encodeURIComponent).join('/')}` }
   }
 

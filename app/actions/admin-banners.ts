@@ -3,7 +3,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
-import { createAdminClient } from '@/lib/supabase/admin'
+import { uploadStorageObject, deleteStorageObject } from '@/lib/storage/service'
 import { prisma } from '@/lib/db/prisma'
 
 async function requireAdmin() {
@@ -13,14 +13,6 @@ async function requireAdmin() {
     where: { id: session.userId, role: 'admin' }, select: { id: true },
   })
   if (!admin) throw new Error('Akses admin ditolak.')
-}
-
-function bannerPath(url: unknown): string | null {
-  if (typeof url !== 'string') return null
-  const marker = '/storage/v1/object/public/banners/'
-  const index = url.indexOf(marker)
-  if (index < 0) return null
-  try { return decodeURIComponent(url.slice(index + marker.length).split('?')[0]) } catch { return null }
 }
 
 function toBannerRecord(banner: {
@@ -39,17 +31,12 @@ export async function getAdminBanners() {
     await requireAdmin()
     const [banners, products] = await Promise.all([
       prisma.banner.findMany({ orderBy: { createdAt: 'desc' } }),
-      prisma.product.findMany({
-        select: { id: true, name: true, isActive: true },
-        orderBy: { name: 'asc' },
-      }),
+      prisma.product.findMany({ select: { id: true, name: true, isActive: true }, orderBy: { name: 'asc' } }),
     ])
     return {
       success: true,
       banners: banners.map(toBannerRecord),
-      products: products.map(product => ({
-        id: product.id, name: product.name, is_active: product.isActive,
-      })),
+      products: products.map(product => ({ id: product.id, name: product.name, is_active: product.isActive })),
     }
   } catch (error) {
     console.error('getAdminBanners:', error)
@@ -58,14 +45,13 @@ export async function getAdminBanners() {
 }
 
 export async function saveAdminBanner(form: FormData) {
-  let uploadedPath: string | null = null
+  let uploadedKey: string | null = null
   try {
     await requireAdmin()
     const id = String(form.get('id') || '').trim()
     const title = String(form.get('title') || '').trim()
     const link = String(form.get('link') || '/')
     const isActive = String(form.get('is_active')) === 'true'
-    const oldImageUrl = String(form.get('old_image_url') || '')
     const file = form.get('image')
     if (!title || title.length > 180 ||
         (!['/', '/katalog'].includes(link) && !/^\/produk\/[A-Za-z0-9_-]{1,64}$/.test(link))) {
@@ -73,36 +59,35 @@ export async function saveAdminBanner(form: FormData) {
     }
     if (id && !/^BNR-[A-Za-z0-9_-]{1,64}$/.test(id)) throw new Error('ID banner tidak valid.')
 
-    let imageUrl = String(form.get('image_url') || '').trim()
-    const storage = createAdminClient().storage
+    const existing = id ? await prisma.banner.findUnique({ where: { id } }) : null
+    if (id && !existing) throw new Error('Banner tidak ditemukan.')
+    let imageUrl = existing?.imageUrl || ''
     if (file instanceof File && file.size > 0) {
       if (file.size > 3 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 3 MB.')
       const types = new Map([['image/jpeg', 'jpg'], ['image/png', 'png'], ['image/webp', 'webp']])
       const ext = types.get(file.type)
       if (!ext) throw new Error('Format gambar harus JPG, PNG, atau WebP.')
-      uploadedPath = `banner_${randomUUID()}.${ext}`
-      const { error } = await storage.from('banners').upload(uploadedPath, file, {
-        contentType: file.type, cacheControl: '3600', upsert: false,
-      })
-      if (error) throw error
-      imageUrl = storage.from('banners').getPublicUrl(uploadedPath).data.publicUrl
+      const uploaded = await uploadStorageObject(
+        'banners', `banner_${randomUUID()}.${ext}`, file,
+        { contentType: file.type, cacheControl: '3600' },
+      )
+      uploadedKey = uploaded.key
+      imageUrl = uploaded.url || ''
+    } else if (!existing) {
+      const supplied = String(form.get('image_url') || '').trim()
+      if (/^https:\/\//i.test(supplied)) imageUrl = supplied
     }
     if (!imageUrl) throw new Error('Gambar banner wajib dipilih.')
 
-    if (id) {
-      const current = await prisma.banner.findUnique({ where: { id }, select: { id: true } })
-      if (!current) throw new Error('Banner tidak ditemukan.')
-      await prisma.banner.update({
-        where: { id }, data: { title, link, isActive, imageUrl },
-      })
-      const oldPath = uploadedPath ? bannerPath(oldImageUrl) : null
-      if (oldPath && oldPath !== uploadedPath) {
+    if (existing) {
+      await prisma.banner.update({ where: { id }, data: { title, link, isActive, imageUrl } })
+      if (uploadedKey && existing.imageUrl && existing.imageUrl !== imageUrl) {
         const refs = await prisma.banner.findFirst({
-          where: { imageUrl: oldImageUrl, id: { not: id } }, select: { id: true },
+          where: { imageUrl: existing.imageUrl, id: { not: id } }, select: { id: true },
         })
         if (!refs) {
-          const { error } = await storage.from('banners').remove([oldPath])
-          if (error) console.warn('Gagal membersihkan gambar banner lama:', error)
+          try { await deleteStorageObject('banners', existing.imageUrl) }
+          catch (error) { console.warn('Gagal membersihkan gambar banner lama:', error) }
         }
       }
     } else {
@@ -111,13 +96,9 @@ export async function saveAdminBanner(form: FormData) {
     }
     return { success: true }
   } catch (error) {
-    if (uploadedPath) {
-      try {
-        const { error: cleanupError } = await createAdminClient().storage.from('banners').remove([uploadedPath])
-        if (cleanupError) console.warn('Gagal membersihkan upload banner:', cleanupError)
-      } catch (cleanupError) {
-        console.warn('Gagal membersihkan upload banner:', cleanupError)
-      }
+    if (uploadedKey) {
+      try { await deleteStorageObject('banners', uploadedKey) }
+      catch (cleanupError) { console.warn('Gagal membersihkan upload banner:', cleanupError) }
     }
     console.error('saveAdminBanner:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Gagal menyimpan banner.' }
@@ -132,16 +113,10 @@ export async function deleteAdminBanner(id: string) {
     const banner = await prisma.banner.findUnique({ where: { id: safeId } })
     if (!banner) throw new Error('Banner tidak ditemukan.')
     await prisma.banner.delete({ where: { id: safeId } })
-
-    const path = bannerPath(banner.imageUrl)
-    if (path) {
-      const refs = await prisma.banner.findFirst({
-        where: { imageUrl: banner.imageUrl }, select: { id: true },
-      })
-      if (!refs) {
-        const { error } = await createAdminClient().storage.from('banners').remove([path])
-        if (error) console.warn('Gagal membersihkan gambar banner:', error)
-      }
+    const refs = await prisma.banner.findFirst({ where: { imageUrl: banner.imageUrl }, select: { id: true } })
+    if (!refs) {
+      try { await deleteStorageObject('banners', banner.imageUrl) }
+      catch (error) { console.warn('Gagal membersihkan gambar banner:', error) }
     }
     return { success: true }
   } catch (error) {

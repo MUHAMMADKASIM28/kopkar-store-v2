@@ -75,7 +75,6 @@ export async function saveAdminProduct(form: FormData) {
     const stock = Number(form.get('stock'))
     const description = String(form.get('description') || '').slice(0, 5000)
     const isActive = String(form.get('is_active')) === 'true'
-    const oldImageUrl = String(form.get('old_image_url') || '')
     const file = form.get('image')
 
     if (!name || name.length > 180 || !brand || brand.length > 120 || !category || category.length > 80 || !unit || unit.length > 80 ||
@@ -88,7 +87,7 @@ export async function saveAdminProduct(form: FormData) {
     let imageUrl = String(form.get('image_url') || '').trim()
     const existingProduct = id ? await prisma.product.findUnique({ where: { id }, select: { imageUrl: true } }) : null
     if (id && !existingProduct) throw new Error('Produk tidak ditemukan.')
-    const previousImageUrl = existingProduct?.imageUrl || oldImageUrl || null
+    const previousImageUrl = existingProduct?.imageUrl || null
 
     if (file instanceof File && file.size > 0) {
       if (file.size > 3 * 1024 * 1024) throw new Error('Ukuran gambar maksimal 3 MB.')
