@@ -1,0 +1,95 @@
+# Audit migrasi Prisma dan storage provider
+
+Status: audit awal pada branch `refactor/prisma-s3-foundation`.
+Tanggal: 2026-12-07.
+
+Dokumen ini adalah peta kerja, bukan izin menjalankan migrasi atau mengubah database produksi.
+
+## Prinsip cutover
+
+- Semua akses PostgreSQL aplikasi pada target akhir menggunakan Prisma.
+- Supabase PostgreSQL tetap menjadi provider database sementara.
+- Supabase Storage tetap menjadi provider object storage sementara melalui adapter Storage Service.
+- AWS SDK S3 menjadi implementasi storage provider; target masa depan MinIO atau Cloudflare R2.
+- Business logic tidak boleh mengimpor Supabase SDK atau AWS SDK secara langsung.
+- Simpan object key stabil di database, bukan URL publik/signed provider.
+- Tidak menjalankan `db push`, `migrate deploy`, perubahan DDL produksi, pemindahan objek, penghapusan bucket, atau penghapusan Supabase Auth sebelum rencana cutover ditinjau dan diuji.
+
+## Ketergantungan yang terkonfirmasi pada source
+
+### Database / RPC
+
+File yang sudah diperiksa:
+
+- `app/actions/checkout.ts`: memakai Supabase RPC `checkout_order`. RPC ini saat ini menjadi batas transaksi penting untuk validasi harga/diskon dari database, penguncian stok, pembuatan order dan order items.
+- `app/actions/cart.ts`: baca/tulis `carts` memakai Supabase JS.
+- `app/actions/auth.ts`: baca `users` dan `members`, hapus `sessions` saat logout memakai Supabase JS.
+- `app/actions/address.ts`, `app/actions/order.ts`, `app/actions/admin-*.ts`: perlu dipindahkan bertahap setelah audit transaksi per aksi.
+
+Daftar action yang perlu audit detail dan migrasi:
+- `address.ts`
+- `admin-auth.ts`
+- `admin-banners.ts`
+- `admin-dashboard.ts`
+- `admin-discounts.ts`
+- `admin-orders.ts`
+- `admin-products.ts`
+- `admin-store-sale.ts`
+- `admin-users.ts`
+- `auth.ts`
+- `cart.ts`
+- `checkout.ts`
+- `order.ts`
+- `app/login/actions.ts`
+
+### Storage
+
+File yang sudah diperiksa:
+
+- `lib/supabase/storage.ts`: upload gambar produk langsung ke bucket Supabase dan menghasilkan public URL; membuat signed URL bukti pembayaran.
+- `lib/storage/payment-proof.ts`: validasi path bukti pembayaran dan membuat signed URL melalui Supabase Admin SDK.
+- Jalur upload/delete di action admin produk, banner, dan order perlu dipetakan sebelum adapter diganti.
+
+Target abstraksi:
+- `StorageService` dengan operasi upload, delete, dan create download URL.
+- Implementasi sementara Supabase Storage.
+- Implementasi S3-compatible melalui AWS SDK.
+- Konfigurasi bucket, endpoint, region, credentials, public/private mode melalui environment.
+- Database menyimpan object key; konversi key menjadi URL dilakukan oleh storage adapter.
+
+## Risiko dan invariants yang harus dipertahankan
+
+1. Checkout harus tetap satu transaksi atomik: validasi item/kuantitas, ambil harga dan diskon tepercaya dari DB, lock stok, kurangi stok, simpan order dan item snapshot.
+2. Pembatalan hanya berlaku untuk order pending dan unpaid serta mengembalikan stok satu kali.
+3. Penjualan manual dan update produk/stok harus mempertahankan transaksi atomik dan stock movement.
+4. Tunai/kredit dapat diproses sesuai aturan bisnis saat ini; QRIS/Kopocket harus menunggu verifikasi bukti pembayaran sebelum proses/pengiriman.
+5. Sesi customer/admin, rate limiting login, logout lintas perangkat, dan masa berlaku sesi harus tetap konsisten.
+6. Relasi historis order/order items, snapshot harga/diskon, dan status log tidak boleh berubah saat migrasi.
+7. Validasi server-side dan otorisasi harus tetap berlaku; jangan mengandalkan UI atau data member ID dari browser.
+
+## Catatan schema Prisma
+
+- Snapshot schema berada di `prisma/schema.prisma`.
+- `Discount.product_ids` adalah nullable PostgreSQL `text[]`; saat ini ditandai `Unsupported("text[]")?` dan harus ditangani dengan parameterized SQL Prisma sampai bentuk kolom dinormalisasi secara terencana.
+- Sejumlah partial/expression indexes dan CHECK constraints tidak seluruhnya dapat direpresentasikan oleh Prisma schema; perlu dipertahankan lewat SQL migration yang ditinjau.
+- FK `users.id` dan `admin_sessions.user_id` masih mengarah ke `auth.users`; ketergantungan Supabase Auth perlu rencana cutover terpisah, tidak dihapus pada tahap ini.
+- Supabase RLS, Storage policies, grants, triggers, functions/RPC, dan Realtime behavior perlu inventaris lengkap sebelum keputusan mempertahankan, mengganti, atau menghapusnya.
+
+## Tahapan implementasi yang disarankan
+
+1. Selesaikan audit read/write untuk semua action dan page loader, termasuk daftar tabel, RPC, trigger, dan storage bucket yang dipakai.
+2. Siapkan koneksi `DATABASE_URL` secara privat pada environment lokal dan Vercel. Jangan kirim credential melalui chat atau commit.
+3. Cocokkan schema Prisma dengan database live melalui introspection read-only dan review drift. Jangan melakukan baseline/deploy sebelum diff diperiksa.
+4. Buat repository Prisma per domain; mulai dari read-only katalog/produk, lalu cart/address, kemudian order dan admin.
+5. Pindahkan transaksi kritis ke Prisma interactive transaction atau SQL parameterized yang berjalan melalui Prisma, dengan pengujian concurrency dan rollback.
+6. Ganti seluruh storage call dengan interface dan adapter Supabase Storage terlebih dahulu; uji key baru dan kompatibilitas legacy URL.
+7. Tambahkan adapter S3-compatible setelah konfigurasi bucket/endpoint tersedia; uji upload, private download URL, delete, ukuran/tipe file dan rollback.
+8. Migrasikan object lama dengan verifikasi checksum/metadata dan mapping URL lama ke object key; jangan menghapus sumber sebelum verifikasi.
+9. Rencanakan cutover Auth, RLS, functions, triggers, dan provider Supabase secara terpisah setelah semua dependency aplikasi hilang.
+10. Jalankan staging, regression, build, dan smoke test; produksi hanya setelah approval eksplisit.
+
+## Prasyarat sebelum runtime dipindahkan
+
+- `DATABASE_URL` belum dikonfirmasi tersedia pada environment Vercel/lokal. Prisma client saat ini belum digunakan oleh action aplikasi.
+- Jangan mengubah action produksi agar memakai Prisma sampai koneksi staging/credential privat tersedia dan konektivitas teruji.
+- Cabang ini belum digabung dan belum dideploy oleh pekerjaan audit ini.
