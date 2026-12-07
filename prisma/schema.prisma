@@ -1,0 +1,271 @@
+// Introspected baseline from the existing Supabase PostgreSQL database.
+// This file describes the current schema only. It does not authorize or create migrations.
+generator client {
+  provider = "prisma-client"
+  output   = "../generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id               String            @id @db.Uuid
+  email            String            @unique(map: "users_email_key")
+  name             String?
+  role             String            @default("admin")
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  adminCredentials AdminCredentials?
+
+  // Existing users.id FK points to auth.users(id). It is intentionally not modelled
+  // as an app relation; that provider dependency must be removed in a controlled cutover.
+  @@map("users")
+}
+
+model AdminCredentials {
+  userId       String   @id @map("user_id") @db.Uuid
+  passwordHash String   @map("password_hash")
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("admin_credentials")
+}
+
+model AdminLoginAttempt {
+  id          BigInt   @id @default(autoincrement())
+  email       String
+  ipAddress   String?  @map("ip_address") @db.Inet
+  success     Boolean  @default(false)
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(6)
+
+  @@map("admin_login_attempts")
+}
+
+model AdminSession {
+  userId        String    @id @map("user_id") @db.Uuid
+  tokenHash     String    @unique(map: "admin_sessions_token_hash_key") @map("token_hash")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  lastActivity  DateTime  @default(now()) @map("last_activity") @db.Timestamptz(6)
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(6)
+  userAgent     String?   @map("user_agent")
+  authSessionId String?   @map("auth_session_id")
+
+  // Existing user_id FK points to auth.users(id), not public.users(id).
+  // This is a known Supabase Auth dependency to remove during the later cutover.
+  @@map("admin_sessions")
+}
+
+model Banner {
+  id        String   @id
+  imageUrl  String   @map("image_url")
+  title     String?
+  link      String?
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("banners")
+}
+
+model Cart {
+  memberId String   @id @map("member_id") @db.Uuid
+  cartJson Json     @default("{\"items\": []}") @map("cart_json")
+  updatedAt DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  member   Member   @relation(fields: [memberId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@map("carts")
+}
+
+model Config {
+  key   String  @id
+  value String?
+
+  @@map("config")
+}
+
+model Discount {
+  id        String    @id
+  name      String
+  type      String
+  value     Int
+  scope     String    @default("all")
+  // Nullable PostgreSQL text[] cannot be represented as an optional Prisma scalar list
+  // in Prisma ORM 7. Keep the column visible in the snapshot; access it with Prisma
+  // parameterized raw SQL until the nullable-array shape is normalized in a migration.
+  productIds Unsupported("text[]")? @map("product_ids")
+  startDate DateTime? @map("start_date") @db.Date
+  endDate   DateTime? @map("end_date") @db.Date
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  orders    Order[]
+
+  @@map("discounts")
+}
+
+model LoginAttempt {
+  id          BigInt   @id @default(autoincrement())
+  noAnggota   String   @map("no_anggota")
+  ipAddress   String?  @map("ip_address") @db.Inet
+  success     Boolean
+  attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(6)
+
+  @@index([noAnggota, attemptedAt(sort: Desc)], map: "idx_login_attempts")
+  @@map("login_attempts")
+}
+
+model Member {
+  id              String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  noAnggota       String        @unique(map: "members_no_anggota_key") @map("no_anggota")
+  sap             String?       @unique(map: "members_sap_key")
+  nik             String?       @unique(map: "members_nik_key")
+  nama            String
+  unitKerja       String?       @map("unit_kerja")
+  email           String?
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @default(now()) @map("updated_at") @db.Timestamptz(6)
+  bulanTahunMasuk String?       @map("bulan_tahun_masuk")
+  addresses       UserAddress[]
+  cart            Cart?
+  orders          Order[]
+  sessions        Session[]
+
+  @@index([nik], map: "idx_members_nik")
+  @@index([noAnggota], map: "idx_members_no_anggota")
+  @@map("members")
+}
+
+model OrderItem {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderNo        String   @map("order_no")
+  productId      String?  @map("product_id")
+  productName    String   @map("product_name")
+  unit           String?
+  price          Int
+  qty            Int
+  subtotal       Int
+  discountId     String?  @map("discount_id")
+  discountName   String?  @map("discount_name")
+  discountAmount Int      @default(0) @map("discount_amount")
+  order          Order    @relation(fields: [orderNo], references: [orderNo], onDelete: Cascade, onUpdate: NoAction)
+  product        Product? @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([orderNo], map: "idx_order_items_order")
+  @@index([productId], map: "idx_order_items_product")
+  @@map("order_items")
+}
+
+model OrderStatusLog {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  orderNo   String   @map("order_no")
+  field     String
+  oldValue  String?  @map("old_value")
+  newValue  String?  @map("new_value")
+  changedBy String?  @map("changed_by")
+  note      String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  order     Order    @relation(fields: [orderNo], references: [orderNo], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([orderNo, createdAt(sort: Desc)], map: "idx_status_log_order")
+  @@map("order_status_log")
+}
+
+model Order {
+  orderNo            String           @id @map("order_no")
+  memberId           String?          @map("member_id") @db.Uuid
+  userEmail          String?          @map("user_email")
+  userName           String?          @map("user_name")
+  fulfillmentType    String           @map("fulfillment_type")
+  paymentMethod      String           @map("payment_method")
+  paymentStatus      String           @default("unpaid") @map("payment_status")
+  fulfillmentStatus  String           @default("pending") @map("fulfillment_status")
+  subtotal           Int
+  discountId         String?          @map("discount_id")
+  discountAmount     Int              @default(0) @map("discount_amount")
+  total              Int
+  address            String?
+  notes              String?
+  paymentProofUrl    String?          @map("payment_proof_url")
+  createdAt          DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt          DateTime         @default(now()) @map("updated_at") @db.Timestamptz(6)
+  memberNo           String?          @map("member_no")
+  sap                String?
+  nik                String?
+  transactionDate    DateTime?        @map("transaction_date") @db.Date
+  member             Member?          @relation(fields: [memberId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  discount           Discount?        @relation(fields: [discountId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  items              OrderItem[]
+  statusLogs         OrderStatusLog[]
+
+  @@index([createdAt(sort: Desc)], map: "idx_orders_created")
+  @@index([discountId], map: "idx_orders_discount_id")
+  @@index([memberId, createdAt(sort: Desc)], map: "idx_orders_member")
+  @@index([fulfillmentStatus, paymentStatus], map: "idx_orders_status")
+  @@map("orders")
+}
+
+model Product {
+  id          String          @id
+  name        String
+  brand       String?
+  category    String?
+  unit        String?
+  price       Int
+  stock       Int             @default(0)
+  imageUrl    String?         @map("image_url")
+  description String?
+  isActive    Boolean         @default(true) @map("is_active")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime        @default(now()) @map("updated_at") @db.Timestamptz(6)
+  orderItems  OrderItem[]
+  stockMovements StockMovement[]
+
+  @@index([isActive], map: "idx_products_active")
+  @@map("products")
+}
+
+model Session {
+  token        String   @id
+  memberId     String   @map("member_id") @db.Uuid
+  userAgent    String?  @map("user_agent")
+  ipAddress    String?  @map("ip_address") @db.Inet
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(6)
+  lastActivity DateTime @default(now()) @map("last_activity") @db.Timestamptz(6)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([expiresAt], map: "idx_sessions_expires")
+  @@index([memberId], map: "idx_sessions_member")
+  @@map("sessions")
+}
+
+model StockMovement {
+  id           String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  productId    String?   @map("product_id")
+  productName  String?   @map("product_name")
+  stockBefore  Int       @map("stock_before")
+  type         String
+  qtyChange    Int       @map("qty_change")
+  balanceAfter Int       @map("balance_after")
+  note         String?
+  userEmail    String?   @map("user_email")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  product      Product?  @relation(fields: [productId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([productId, createdAt(sort: Desc)], map: "idx_stock_movements_product")
+  @@map("stock_movements")
+}
+
+model UserAddress {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  memberId     String   @map("member_id") @db.Uuid
+  label        String   @default("Rumah")
+  receiverName String   @map("receiver_name")
+  phone        String
+  fullAddress  String   @map("full_address")
+  isDefault    Boolean  @default(false) @map("is_default")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @default(now()) @map("updated_at") @db.Timestamptz(6)
+  member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([memberId], map: "idx_user_addresses_member")
+  @@map("user_addresses")
+}
