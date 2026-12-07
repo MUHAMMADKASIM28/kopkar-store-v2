@@ -6,6 +6,7 @@ import { getAdminSession } from '@/lib/auth/admin-session'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { prisma } from '@/lib/db/prisma'
 import {
+  deleteProduct,
   exportProducts,
   getProductStats,
   listProducts,
@@ -156,13 +157,36 @@ export async function saveAdminProduct(form: FormData) {
 export async function deleteAdminProduct(productId: string) {
   try {
     await getAdmin()
-    const db = createAdminClient()
-    if (!/^P[A-Za-z0-9_-]{2,30}$/.test(String(productId))) throw new Error('ID produk tidak valid.')
-    const { data, error } = await db.rpc('admin_delete_product_atomic', { p_product_id: productId })
-    if (error) throw error
-    const result = Array.isArray(data) ? data[0] : data
-    if (result?.image_path && result?.image_url) { const { data: refs, error: refError } = await db.from('products').select('id').eq('image_url', result.image_url).limit(1); if (!refError && (!refs || refs.length === 0)) await db.storage.from('products').remove([result.image_path]); }
-    return { success: true, message: result?.message || 'Produk berhasil diproses.' }
+    if (!/^P[A-Za-z0-9_-]{2,30}$/.test(String(productId))) {
+      throw new Error('ID produk tidak valid.')
+    }
+
+    const result = await deleteProduct(productId)
+
+    // Remove the old image only after a permanent DB deletion and only when
+    // no remaining product references the same URL. Storage cleanup is best-effort.
+    if (result.deleted && result.imageUrl) {
+      try {
+        const imagePath = storagePathFromUrl(result.imageUrl, 'products')
+        if (imagePath) {
+          const referenced = await prisma.product.findFirst({
+            where: { imageUrl: result.imageUrl },
+            select: { id: true },
+          })
+
+          if (!referenced) {
+            const { error } = await createAdminClient().storage
+              .from('products')
+              .remove([imagePath])
+            if (error) console.warn('Gagal membersihkan gambar produk:', error)
+          }
+        }
+      } catch (cleanupError) {
+        console.warn('Gagal membersihkan gambar produk:', cleanupError)
+      }
+    }
+
+    return { success: true, message: result.message }
   } catch (error) {
     console.error('deleteAdminProduct:', error)
     return { success: false, error: error instanceof Error ? error.message : 'Gagal menghapus produk.' }
