@@ -93,3 +93,20 @@ Target abstraksi:
 - `DATABASE_URL` belum dikonfirmasi tersedia pada environment Vercel/lokal. Prisma client saat ini belum digunakan oleh action aplikasi.
 - Jangan mengubah action produksi agar memakai Prisma sampai koneksi staging/credential privat tersedia dan konektivitas teruji.
 - Cabang ini belum digabung dan belum dideploy oleh pekerjaan audit ini.
+
+
+## Hasil audit lanjutan pada action
+
+Pemeriksaan source berikut mengonfirmasi ketergantungan tambahan:
+
+- `app/actions/admin-products.ts`: query/insert produk; RPC `admin_save_product_atomic` dan `admin_delete_product_atomic`; upload, public URL, dan delete objek pada bucket `products`; pemeriksaan referensi gambar sebelum delete.
+- `app/actions/admin-banners.ts`: CRUD banner dan lookup produk; upload/public URL/delete pada bucket `banners`; pemeriksaan referensi gambar.
+- `app/actions/admin-orders.ts`: query `orders` dan `order_items`; RPC `admin_update_order`.
+- `app/actions/admin-store-sale.ts`: lookup admin, produk, diskon; RPC `record_manual_sale_atomic`.
+- `app/actions/order.ts`: query/update `orders`; upload/delete bukti pada bucket `payment-proofs`; RPC `cancel_customer_order`.
+- `app/login/actions.ts`: RPC `authenticate_member_with_rate_limit` dan `create_customer_session`.
+
+Implikasi implementasi:
+- Migrasi produk dan banner tidak hanya mengganti query ORM; pengelolaan object harus dipindahkan ke StorageService dan menjaga pemeriksaan referensi sebelum delete.
+- Admin update order, checkout, cancel order, manual sale, dan simpan/hapus produk harus mempertahankan atomicity. Jangan memecah langkah transaksi menjadi beberapa query Prisma terpisah tanpa transaction boundary yang setara.
+- Login customer perlu desain ulang rate-limit dan pembuatan sesi dalam transaksi yang aman sebelum RPC lama dihentikan.
