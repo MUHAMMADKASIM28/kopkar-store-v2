@@ -10,7 +10,8 @@
     "prisma:validate": "prisma validate",
     "prisma:generate": "prisma generate",
     "postinstall": "prisma generate",
-    "db:check": "node scripts/check-db-connection.mjs"
+    "db:check": "node scripts/check-db-connection.mjs",
+    "storage:migrate:s3": "node scripts/migrate-storage-to-s3.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",
