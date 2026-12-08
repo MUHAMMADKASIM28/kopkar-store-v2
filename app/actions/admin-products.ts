@@ -3,7 +3,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
-import { uploadStorageObject, deleteStorageObject } from '@/lib/storage/service'
+import { uploadStorageObject, deleteStorageObject, isTrustedStorageUrl } from '@/lib/storage/service'
 import { hasValidImageSignature } from '@/lib/storage/validation'
 import { prisma } from '@/lib/db/prisma'
 import {
@@ -91,7 +91,12 @@ export async function saveAdminProduct(form: FormData) {
     let imageUrl = previousImageUrl || ''
     if (!id) {
       const suppliedImageUrl = String(form.get('image_url') || '').trim()
-      if (/^https:\/\//i.test(suppliedImageUrl)) imageUrl = suppliedImageUrl
+      if (suppliedImageUrl) {
+        if (!isTrustedStorageUrl(suppliedImageUrl)) {
+          throw new Error('URL gambar harus berasal dari penyimpanan yang dikonfigurasi.')
+        }
+        imageUrl = suppliedImageUrl
+      }
     }
 
     if (file instanceof File && file.size > 0) {
