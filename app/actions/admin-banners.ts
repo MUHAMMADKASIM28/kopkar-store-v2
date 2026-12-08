@@ -105,9 +105,17 @@ export async function saveAdminBanner(form: FormData) {
       savedId = `BNR-${Date.now()}-${randomUUID().slice(0, 8)}`
       await prisma.banner.create({ data: { id: savedId, title, link, isActive, imageUrl } })
     }
-    const savedBanner = await prisma.banner.findUnique({ where: { id: savedId } })
-    if (!savedBanner) throw new Error('Banner tersimpan tetapi gagal dimuat kembali.')
-    return { success: true, banner: toBannerRecord(savedBanner) }
+    return {
+      success: true,
+      banner: {
+        id: savedId,
+        title,
+        link,
+        image_url: getPublicStorageUrl('banners', imageUrl),
+        is_active: isActive,
+        created_at: (existing?.createdAt || new Date()).toISOString(),
+      },
+    }
   } catch (error) {
     if (uploadedKey) {
       try { await deleteStorageObject('banners', uploadedKey) }
