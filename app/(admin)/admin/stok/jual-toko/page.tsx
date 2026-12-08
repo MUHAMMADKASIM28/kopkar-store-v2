@@ -274,6 +274,33 @@ export default function JualTokoPage() {
         </div>
       </div>
 
+      <div className="bg-white rounded-2xl border border-orange-200 shadow-sm p-4">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+          <div className="shrink-0">
+            <label className="text-sm font-bold text-gray-800 block mb-1">
+              1. Tentukan Tanggal Transaksi
+            </label>
+            <p className="text-xs text-gray-500">
+              Harga promo akan mengikuti tanggal yang dipilih.
+            </p>
+          </div>
+          <div className="sm:ml-auto w-full sm:w-64">
+            <input
+              type="date"
+              value={transactionDate}
+              max={getTodayLocalDate()}
+              onChange={(e) => {
+                const nextDate = e.target.value;
+                setTransactionDate(nextDate);
+                setSaleItems([]);
+                setSearchQuery("");
+              }}
+              className="w-full text-sm p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all"
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 flex-1 min-h-0">
         {/* KATALOG PRODUK */}
         <div className="lg:col-span-5 bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col h-[500px] lg:h-auto min-h-0">
@@ -564,22 +591,6 @@ export default function JualTokoPage() {
             )}
 
             <div>
-              <label className="text-[11px] font-bold text-gray-600 mb-1 block">
-                Tanggal Transaksi
-              </label>
-              <input
-                type="date"
-                value={transactionDate}
-                max={getTodayLocalDate()}
-                onChange={(e) => {
-                  const nextDate = e.target.value;
-                  setTransactionDate(nextDate);
-                  setSaleItems([]);
-                  setSearchQuery("");
-                }}
-                className="w-full text-xs p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all mb-3"
-              />
-              <p className="text-[10px] text-gray-500 -mt-2 mb-3">Diskon dihitung sesuai tanggal transaksi, bukan tanggal pencatatan.</p>
               <label className="text-[11px] font-bold text-gray-600 mb-1 block">
                 Catatan Transaksi
               </label>
