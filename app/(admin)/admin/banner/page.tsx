@@ -104,10 +104,16 @@ export default function AdminBanners() {
       if (imageFile) payload.set("image", imageFile);
       const result = await saveAdminBanner(payload);
       if (!result.success) throw new Error(result.error || "Gagal menyimpan banner.");
+      if (!result.banner) throw new Error("Banner tersimpan, tetapi data tampilannya belum tersedia.");
       showToast(formData.id ? "Banner berhasil diperbarui." : "Banner berhasil disimpan.", "success");
+      setBanners((current) =>
+        formData.id
+          ? current.map((banner) => banner.id === result.banner.id ? result.banner : banner)
+          : [result.banner, ...current]
+      );
       setIsModalOpen(false);
       setImageFile(null);
-      await fetchBanners();
+      setPreviewUrl("");
     } catch (err: any) {
       showToast(err.message || "Gagal menyimpan banner", "error");
     } finally {
