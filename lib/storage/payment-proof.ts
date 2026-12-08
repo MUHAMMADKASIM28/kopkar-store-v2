@@ -3,7 +3,7 @@ import 'server-only'
 import { createStorageDownloadUrlForObjectKey } from '@/lib/storage/service'
 
 const BUCKET = 'payment-proofs'
-const SIGNED_URL_TTL_SECONDS = 5 * 60
+const SIGNED_URL_TTL_SECONDS = 60 * 60
 
 /**
  * Accepts a stored object path or a legacy Supabase signed URL.
