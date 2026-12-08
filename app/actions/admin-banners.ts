@@ -3,7 +3,7 @@
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { getAdminSession } from '@/lib/auth/admin-session'
-import { uploadStorageObject, deleteStorageObject, getPublicStorageUrl } from '@/lib/storage/service'
+import { uploadStorageObject, deleteStorageObject, getPublicStorageUrl, isTrustedStorageUrl } from '@/lib/storage/service'
 import { hasValidImageSignature } from '@/lib/storage/validation'
 import { prisma } from '@/lib/db/prisma'
 
@@ -77,7 +77,12 @@ export async function saveAdminBanner(form: FormData) {
       imageUrl = uploaded.key
     } else if (!existing) {
       const supplied = String(form.get('image_url') || '').trim()
-      if (/^https:\/\//i.test(supplied)) imageUrl = supplied
+      if (supplied) {
+        if (!isTrustedStorageUrl(supplied)) {
+          throw new Error('URL gambar harus berasal dari penyimpanan yang dikonfigurasi.')
+        }
+        imageUrl = supplied
+      }
     }
     if (!imageUrl) throw new Error('Gambar banner wajib dipilih.')
 
