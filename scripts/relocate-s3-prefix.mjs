@@ -173,7 +173,7 @@ async function main() {
 
   for (const source of sources) {
     const result = await pool.query(source.select)
-    console.log(`\\n[${source.bucket}] ${result.rows.length} referensi unik`)
+    console.log(`\n[${source.bucket}] ${result.rows.length} referensi unik`)
     for (const row of result.rows) {
       try {
         const report = await relocate(source, row.value)
@@ -191,7 +191,7 @@ async function main() {
     }
   }
 
-  console.log(`\\nRINGKASAN: berhasil/dapat diproses=${ok}; gagal=${failed}`)
+  console.log(`\nRINGKASAN: berhasil/dapat diproses=${ok}; gagal=${failed}`)
   if (failed) process.exitCode = 1
   if (!apply) console.log('Belum ada objek disalin atau referensi database diperbarui.')
   else console.log('Referensi database yang cocok telah diperbarui; objek sumber lama tetap dipertahankan.')
