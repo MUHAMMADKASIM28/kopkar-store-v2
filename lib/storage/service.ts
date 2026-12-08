@@ -53,19 +53,25 @@ function isSafeObjectKey(value: string): boolean {
 }
 
 function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
+  // Keep compatibility with objects uploaded before the prefix was removed.
   if (value.startsWith('s3/')) return isSafeObjectKey(value) ? value : null
 
   const publicBase = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
   const normalizedBase = publicBase?.replace(/\/$/, '')
-  if (!normalizedBase || !value.startsWith(normalizedBase + '/')) return null
-
-  try {
-    const encodedKey = value.slice(normalizedBase.length + 1)
-    const key = encodedKey.split('/').map(segment => decodeURIComponent(segment)).join('/')
-    return isSafeObjectKey(key) ? key : null
-  } catch {
-    return null
+  if (normalizedBase && value.startsWith(normalizedBase + '/')) {
+    try {
+      const encodedKey = value.slice(normalizedBase.length + 1)
+      const key = encodedKey.split('/').map(segment => decodeURIComponent(segment)).join('/')
+      return isSafeObjectKey(key) ? key : null
+    } catch {
+      return null
+    }
   }
+
+  // New database references store the bucket-relative object key directly.
+  // Do not reinterpret unrelated absolute URLs as object keys.
+  if (/^https?:\/\//i.test(value)) return null
+  return isSafeObjectKey(value) ? value : null
 }
 
 function publicUrl(bucket: StorageBucket, key: string) {
@@ -93,7 +99,8 @@ export async function uploadStorageObject(
   if (!isSafeObjectKey(normalizedKey) || normalizedKey.startsWith('s3/')) {
     throw new Error('Object key Storage tidak valid.')
   }
-  const objectKey = `s3/${normalizedKey}`
+  // Store objects directly at the bucket root; no synthetic "s3/" folder.
+  const objectKey = normalizedKey
   if (bucket !== 'payment-proofs') {
     const envName = `S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`
     if (!process.env[envName]) throw new Error(`Environment ${envName} wajib diatur untuk gambar publik.`)
