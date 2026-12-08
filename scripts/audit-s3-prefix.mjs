@@ -42,7 +42,7 @@ function safePrefixedKey(value) {
     key.length > 1024 ||
     key.startsWith('/') ||
     key.includes('\\') ||
-    /[\\u0000-\\u001f\\u007f]/.test(key) ||
+    /[\u0000-\u001f\u007f]/.test(key) ||
     key.split('/').some(part => !part || part === '.' || part === '..')
   ) return null
   return key
@@ -75,7 +75,7 @@ async function main() {
   const summary = { READY_TO_RELOCATE: 0, DESTINATION_EXISTS: 0, SOURCE_MISSING: 0, INVALID_KEY: 0 }
   for (const query of queries) {
     const result = await pool.query(query.sql)
-    console.log(`\\n[${query.bucket}] Referensi berprefix s3/: ${result.rows.length}`)
+    console.log(`\n[${query.bucket}] Referensi berprefix s3/: ${result.rows.length}`)
     for (const row of result.rows) {
       total++
       const targetKey = safePrefixedKey(row.value)
@@ -108,7 +108,7 @@ async function main() {
     }
   }
 
-  console.log('\\nRINGKASAN')
+  console.log('\nRINGKASAN')
   console.log(JSON.stringify({ distinctReferences: total, ...summary }, null, 2))
   console.log('Audit selesai. Tidak ada perubahan yang dilakukan.')
 }
