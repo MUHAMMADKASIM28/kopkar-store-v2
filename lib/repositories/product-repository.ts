@@ -204,12 +204,11 @@ export async function deleteProduct(id: string) {
     const product = rows[0];
     if (!product) throw new Error("Produk tidak ditemukan.");
 
-    const [orderCount, movementCount] = await Promise.all([
-      tx.orderItem.count({ where: { productId: id } }),
-      tx.stockMovement.count({ where: { productId: id } }),
-    ]);
+    const orderCount = await tx.orderItem.count({ where: { productId: id } });
 
-    if (orderCount > 0 || movementCount > 0) {
+    // A product with no order history can be permanently removed. Opening-stock
+    // and manual adjustment movements are only inventory setup records, not sales.
+    if (orderCount > 0) {
       await tx.product.update({
         where: { id },
         data: { isActive: false, updatedAt: new Date() },
@@ -218,10 +217,12 @@ export async function deleteProduct(id: string) {
       return {
         deleted: false,
         imageUrl: null,
-        message: "Produk memiliki riwayat transaksi atau stok, sehingga otomatis dinonaktifkan.",
+        message: "Produk memiliki riwayat transaksi, sehingga otomatis dinonaktifkan.",
       };
     }
 
+    // Remove non-transactional stock history first because the FK is restrictive.
+    await tx.stockMovement.deleteMany({ where: { productId: id } });
     await tx.product.delete({ where: { id } });
 
     return {
