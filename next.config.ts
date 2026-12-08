@@ -42,10 +42,9 @@ if (!process.env.S3_ENDPOINT && process.env.S3_REGION && process.env.S3_REGION !
   }
 }
 
-// Start in report-only mode so Preview can reveal missing origins without
-// blocking the current application. Enforcing a nonce-based CSP is a separate
-// decision because it changes Next.js rendering and caching behavior.
-const cspReportOnly = [
+// Enforce the audited policy. The Vercel Preview toolbar is intentionally not
+// allowlisted because it is platform tooling, not an application dependency.
+const contentSecurityPolicy = [
   "default-src 'self'",
   "base-uri 'self'",
   "object-src 'none'",
@@ -71,7 +70,7 @@ const nextConfig: NextConfig = {
           { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
           { key: "Strict-Transport-Security", value: "max-age=31536000" },
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), usb=()" },
-          { key: "Content-Security-Policy-Report-Only", value: cspReportOnly },
+          { key: "Content-Security-Policy", value: contentSecurityPolicy },
         ],
       },
     ];
