@@ -11,6 +11,36 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 export type StorageBucket = 'products' | 'banners' | 'payment-proofs'
 type UploadOptions = { contentType: string; cacheControl?: string }
 
+// Accept legacy absolute URLs only from explicitly configured storage providers.
+// This prevents arbitrary database or form URLs from becoming trusted image sources.
+export function isTrustedStorageUrl(value: string): boolean {
+  let candidate: URL
+  try {
+    candidate = new URL(value)
+  } catch {
+    return false
+  }
+  if (candidate.protocol !== 'https:' || candidate.username || candidate.password) return false
+
+  const allowedOrigins = new Set<string>()
+  for (const configured of [
+    process.env.S3_PUBLIC_URL_PRODUCTS,
+    process.env.S3_PUBLIC_URL_BANNERS,
+    process.env.S3_ENDPOINT,
+    process.env.SUPABASE_URL,
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+  ]) {
+    if (!configured) continue
+    try {
+      const url = new URL(configured)
+      if (url.protocol === 'https:') allowedOrigins.add(url.origin)
+    } catch {
+      // Ignore malformed optional provider configuration.
+    }
+  }
+  return allowedOrigins.has(candidate.origin)
+}
+
 let s3Client: S3Client | null = null
 
 function getS3Client() {
@@ -152,7 +182,7 @@ export async function createStorageDownloadUrl(
   expiresInSeconds = 300,
 ): Promise<string | null> {
   const key = s3ObjectKey(bucket, value)
-  if (!key) return /^https:\/\//i.test(value) ? value : null
+  if (!key) return isTrustedStorageUrl(value) ? value : null
   return signedUrlForKey(bucket, key, expiresInSeconds)
 }
 
@@ -166,7 +196,7 @@ export function getPublicStorageUrl(
   const key = s3ObjectKey(bucket, input)
   if (key) return publicUrl(bucket, key)
   // Keep legacy public links readable until the one-time copy script updates DB references.
-  if (/^https?:\/\//i.test(input)) return input
+  if (isTrustedStorageUrl(input)) return input
   return null
 }
 
