@@ -139,7 +139,7 @@ export async function uploadStorageObject(
   // Payment proofs are private and must not be retained by shared/browser caches.
   const cacheControl = bucket === 'payment-proofs'
     ? 'private, no-store'
-    : (options.cacheControl || '3600')
+    : (options.cacheControl || 'public, max-age=31536000, immutable')
   await getS3Client().send(new PutObjectCommand({
     Bucket: getS3Bucket(bucket),
     Key: objectKey,
