@@ -117,7 +117,7 @@ export async function uploadPaymentProof(
   let uploadedKey = ''
   try {
     const uploaded = await uploadStorageObject('payment-proofs', fileName, file, {
-      cacheControl: '3600', contentType: file.type,
+      cacheControl: 'private, no-store', contentType: file.type,
     })
     uploadedKey = uploaded.key
   } catch (error) {
