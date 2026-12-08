@@ -12,7 +12,7 @@ function getHttpsOrigin(value: string | undefined): string | null {
   }
 }
 
-const imageSources = new Set(["'self'", "blob:", "data:"]);
+const imageSources = new Set(["'self'", "blob:", "data:", "https://drive.google.com", "https://lh3.googleusercontent.com"]);
 for (const value of [
   process.env.S3_PUBLIC_URL_PRODUCTS,
   process.env.S3_PUBLIC_URL_BANNERS,
@@ -58,7 +58,6 @@ const cspReportOnly = [
   "connect-src 'self'",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
-  ...(process.env.NODE_ENV === "production" ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const nextConfig: NextConfig = {
