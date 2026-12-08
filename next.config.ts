@@ -12,7 +12,7 @@ function getHttpsOrigin(value: string | undefined): string | null {
   }
 }
 
-const imageSources = new Set(["'self'", "blob:", "data:", "https://drive.google.com", "https://lh3.googleusercontent.com"]);
+const imageSources = new Set(["'self'", "blob:", "data:"]);
 for (const value of [
   process.env.S3_PUBLIC_URL_PRODUCTS,
   process.env.S3_PUBLIC_URL_BANNERS,
