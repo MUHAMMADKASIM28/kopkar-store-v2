@@ -108,7 +108,7 @@ export async function saveAdminProduct(form: FormData) {
 
       const uploaded = await uploadStorageObject(
         'products', `produk_${randomUUID()}.${ext}`, file,
-        { contentType: file.type, cacheControl: '3600' },
+        { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
       )
       uploadedPath = uploaded.key
       imageUrl = uploaded.key
