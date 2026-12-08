@@ -71,7 +71,7 @@ export async function saveAdminBanner(form: FormData) {
       if (!(await hasValidImageSignature(file))) throw new Error('Isi file gambar tidak sesuai dengan format yang dipilih.')
       const uploaded = await uploadStorageObject(
         'banners', `banner_${randomUUID()}.${ext}`, file,
-        { contentType: file.type, cacheControl: '3600' },
+        { contentType: file.type, cacheControl: 'public, max-age=31536000, immutable' },
       )
       uploadedKey = uploaded.key
       imageUrl = uploaded.key
