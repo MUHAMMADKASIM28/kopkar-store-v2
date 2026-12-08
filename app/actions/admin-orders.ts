@@ -196,7 +196,9 @@ export async function updateAdminOrderStatus(
         }
       }
 
-      const finalPayment = fulfillmentStatus === 'completed' ? 'paid' : nextPayment
+      const finalPayment = fulfillmentStatus === 'completed' && order.paymentMethod !== 'kredit'
+        ? 'paid'
+        : nextPayment
       await tx.order.update({
         where: { orderNo: safeOrderNo },
         data: {
