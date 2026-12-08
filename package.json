@@ -45,5 +45,13 @@
     "@types/pg": "^8.15.5",
     "prisma": "7.10.1"
   },
-  "type": "module"
+  "type": "module",
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.1"
+    },
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "11.0.10"
+    }
+  }
 }
