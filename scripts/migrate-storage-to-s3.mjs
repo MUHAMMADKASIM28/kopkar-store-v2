@@ -90,7 +90,8 @@ async function downloadLegacyObject(bucket, key) {
 async function copyAndVerify(bucket, key) {
   const { bytes, contentType } = await downloadLegacyObject(bucket, key)
   const checksum = createHash('sha256').update(bytes).digest('hex')
-  const objectKey = `s3/${key}`
+  // Copy legacy objects directly to the bucket root.
+  const objectKey = key
   await s3.send(new PutObjectCommand({
     Bucket: buckets[bucket],
     Key: objectKey,
