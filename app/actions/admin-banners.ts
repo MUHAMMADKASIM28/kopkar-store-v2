@@ -86,6 +86,7 @@ export async function saveAdminBanner(form: FormData) {
     }
     if (!imageUrl) throw new Error('Gambar banner wajib dipilih.')
 
+    let savedId = id
     if (existing) {
       await prisma.banner.update({ where: { id }, data: { title, link, isActive, imageUrl } })
       if (uploadedKey && existing.imageUrl && existing.imageUrl !== imageUrl) {
@@ -101,10 +102,12 @@ export async function saveAdminBanner(form: FormData) {
         }
       }
     } else {
-      const newId = `BNR-${Date.now()}-${randomUUID().slice(0, 8)}`
-      await prisma.banner.create({ data: { id: newId, title, link, isActive, imageUrl } })
+      savedId = `BNR-${Date.now()}-${randomUUID().slice(0, 8)}`
+      await prisma.banner.create({ data: { id: savedId, title, link, isActive, imageUrl } })
     }
-    return { success: true }
+    const savedBanner = await prisma.banner.findUnique({ where: { id: savedId } })
+    if (!savedBanner) throw new Error('Banner tersimpan tetapi gagal dimuat kembali.')
+    return { success: true, banner: toBannerRecord(savedBanner) }
   } catch (error) {
     if (uploadedKey) {
       try { await deleteStorageObject('banners', uploadedKey) }
