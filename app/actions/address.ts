@@ -22,13 +22,16 @@ export async function saveAddress(_untrustedMemberId: string, formData: any) {
   const session = await getCustomerSession()
   if (!session) return { error: 'Sesi login tidak valid' }
 
-  const label = typeof formData?.label === 'string' ? formData.label.trim().slice(0, 50) : ''
-  const receiverName = typeof formData?.receiver_name === 'string' ? formData.receiver_name.trim().slice(0, 150) : ''
-  const phone = typeof formData?.phone === 'string' ? formData.phone.replace(/\D/g, '').slice(0, 15) : ''
-  const fullAddress = typeof formData?.full_address === 'string' ? formData.full_address.trim().slice(0, 2000) : ''
+  const label = typeof formData?.label === 'string' ? formData.label.trim() : ''
+  const receiverName = typeof formData?.receiver_name === 'string' ? formData.receiver_name.trim() : ''
+  const phone = typeof formData?.phone === 'string' ? formData.phone.replace(/\D/g, '') : ''
+  const fullAddress = typeof formData?.full_address === 'string' ? formData.full_address.trim() : ''
   const isDefault = formData?.is_default === true
 
-  if (!label || !receiverName || phone.length < 10 || !fullAddress) {
+  if (!label || label.length > 50 || !receiverName || receiverName.length > 150 ||
+      phone.length < 10 || phone.length > 15 || !fullAddress || fullAddress.length > 2000 ||
+      (formData?.id && (typeof formData.id !== 'string' ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(formData.id)))) {
     return { error: 'Data alamat belum lengkap atau tidak valid.' }
   }
 
@@ -61,7 +64,10 @@ export async function saveAddress(_untrustedMemberId: string, formData: any) {
 export async function deleteAddress(_untrustedMemberId: string, id: string) {
   const session = await getCustomerSession()
   if (!session) return { error: 'Sesi login tidak valid' }
-  if (!id) return { error: 'Alamat tidak valid' }
+  if (typeof id !== 'string' ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    return { error: 'Alamat tidak valid' }
+  }
   const result = await prisma.userAddress.deleteMany({
     where: { id, memberId: session.memberId },
   })

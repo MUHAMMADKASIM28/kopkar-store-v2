@@ -10,11 +10,13 @@ const SESSION_SECONDS = 30 * 24 * 60 * 60
 const LOGIN_WINDOW_MS = 15 * 60 * 1000
 const MAX_FAILED_ATTEMPTS = 5
 
-export async function loginMember(formData: { no_ang: string, sap: string, nik: string }) {
-  const no_ang = formData.no_ang?.trim() ?? ''
-  const sap = formData.sap?.trim() ?? ''
-  const nik = formData.nik?.trim() ?? ''
-  if (!no_ang) return { error: 'Nomor Anggota wajib diisi' }
+export async function loginMember(formData: { no_ang?: unknown, sap?: unknown, nik?: unknown } | null) {
+  const no_ang = typeof formData?.no_ang === 'string' ? formData.no_ang.trim() : ''
+  const sap = typeof formData?.sap === 'string' ? formData.sap.trim() : ''
+  const nik = typeof formData?.nik === 'string' ? formData.nik.trim() : ''
+  if (!no_ang || no_ang.length > 80 || sap.length > 80 || nik.length > 80) {
+    return { error: 'Data login tidak valid. Periksa kembali Nomor Anggota, SAP, atau NIK.' }
+  }
   if (!sap && !nik) return { error: 'Wajib mengisi salah satu: SAP atau NIK' }
 
   const requestHeaders = await headers()

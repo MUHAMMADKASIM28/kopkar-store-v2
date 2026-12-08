@@ -30,10 +30,12 @@ export async function processCheckout(
     normalizedItems.push({ id, qty })
   }
 
-  if (!formData || !['delivery', 'pickup'].includes(formData.type)) {
+  if (!formData || typeof formData !== 'object' ||
+      !['delivery', 'pickup'].includes(formData.type)) {
     return { error: 'Metode pengiriman tidak valid.' }
   }
   const address = typeof formData.address === 'string' ? formData.address.trim() : ''
+  if (address.length > 2000) return { error: 'Alamat pengiriman maksimal 2.000 karakter.' }
   if (formData.type === 'delivery' && !address) return { error: 'Alamat pengiriman wajib diisi.' }
 
   const paymentAliases: Record<string, string> = {
@@ -50,6 +52,9 @@ export async function processCheckout(
       const quantities = new Map<string, number>()
       for (const item of normalizedItems) {
         quantities.set(item.id, (quantities.get(item.id) || 0) + item.qty)
+      }
+      if ([...quantities.values()].some(qty => qty > 1000)) {
+        throw new Error('Jumlah setiap produk maksimal 1.000 unit per pesanan.')
       }
       const lines = [...quantities.entries()].sort(([a], [b]) => a.localeCompare(b))
 

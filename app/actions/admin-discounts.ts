@@ -57,10 +57,13 @@ export async function saveAdminDiscount(input: {
 }) {
   if (!(await isActiveAdmin())) return { success: false, error: 'Sesi admin tidak valid.' }
 
-  const name = String(input.name || '').trim()
-  const type = input.type === 'fixed' ? 'fixed' : 'percent'
+  if (!input || typeof input !== 'object') {
+    return { success: false, error: 'Data diskon tidak valid.' }
+  }
+  const name = typeof input.name === 'string' ? input.name.trim() : ''
+  const type = input.type
   const value = Number(input.value)
-  const scope = input.scope === 'selected_products' ? 'selected_products' : 'all'
+  const scope = input.scope
   const ids = Array.isArray(input.product_ids)
     ? [...new Set(input.product_ids.map(id => String(id).trim()).filter(Boolean))]
     : null
@@ -68,7 +71,10 @@ export async function saveAdminDiscount(input: {
   const endDate = input.end_date ? String(input.end_date) : null
   const id = input.id ? String(input.id).trim() : `DISC-${randomUUID()}`
 
-  if (!name || name.length > 120 || !Number.isSafeInteger(value) || value <= 0 ||
+  if (!name || name.length > 120 || !['percent', 'fixed'].includes(type) ||
+      !['all', 'selected_products'].includes(scope) ||
+      (ids && (ids.length > 100 || ids.some(productId => productId.length > 255))) ||
+      !Number.isSafeInteger(value) || value <= 0 ||
       (type === 'percent' && value > 100) ||
       (scope === 'selected_products' && (!ids || ids.length === 0)) ||
       (startDate && !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) ||

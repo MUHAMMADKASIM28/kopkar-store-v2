@@ -80,7 +80,9 @@ export async function uploadPaymentProof(
 ) {
   const session = await getCustomerSession()
   const safeOrderNo = String(orderNo || '').trim()
-  if (!session || !safeOrderNo || !(file instanceof File)) return { error: 'Sesi atau data tidak valid.' }
+  if (!session || !safeOrderNo || safeOrderNo.length > 80 || !(file instanceof File)) {
+    return { error: 'Sesi atau data tidak valid.' }
+  }
 
   const allowedTypes: Record<string, string> = {
     'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
