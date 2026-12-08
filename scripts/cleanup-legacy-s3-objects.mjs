@@ -95,10 +95,13 @@ async function main() {
     assertExactInventory(name, keys)
     if (keys.length === 0) continue
 
-    await s3.send(new DeleteObjectsCommand({
+    const deletion = await s3.send(new DeleteObjectsCommand({
       Bucket: bucket,
       Delete: { Objects: keys.map(Key => ({ Key })), Quiet: false },
     }))
+    if (deletion.Errors?.length) {
+      throw new Error(`S3 melaporkan kegagalan penghapusan di bucket ${name}: ${JSON.stringify(deletion.Errors)}`)
+    }
 
     const remaining = await listLegacyKeys(bucket)
     if (remaining.length !== 0) {
