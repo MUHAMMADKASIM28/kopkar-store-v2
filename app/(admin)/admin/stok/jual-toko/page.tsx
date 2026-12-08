@@ -523,6 +523,7 @@ export default function JualTokoPage() {
                   <input
                     type="text"
                     placeholder="Nama (Wajib)"
+                    required
                     value={employeeName}
                     onChange={(e) => setEmployeeName(e.target.value)}
                     className="w-full text-xs outline-none bg-transparent"
@@ -533,6 +534,7 @@ export default function JualTokoPage() {
                   <input
                     type="text"
                     placeholder="No. Anggota / ID (Wajib)"
+                    required
                     value={employeeId}
                     onChange={(e) => setEmployeeId(e.target.value)}
                     className="w-full text-xs outline-none bg-transparent"
@@ -569,7 +571,12 @@ export default function JualTokoPage() {
                 type="date"
                 value={transactionDate}
                 max={getTodayLocalDate()}
-                onChange={(e) => setTransactionDate(e.target.value)}
+                onChange={(e) => {
+                  const nextDate = e.target.value;
+                  setTransactionDate(nextDate);
+                  setSaleItems([]);
+                  setSearchQuery("");
+                }}
                 className="w-full text-xs p-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 outline-none transition-all mb-3"
               />
               <p className="text-[10px] text-gray-500 -mt-2 mb-3">Diskon dihitung sesuai tanggal transaksi, bukan tanggal pencatatan.</p>
