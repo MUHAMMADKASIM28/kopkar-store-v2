@@ -5,6 +5,7 @@ import { prisma } from '@/lib/db/prisma'
 import { getCustomerSession } from '@/lib/auth/customer-session'
 import { randomUUID } from 'node:crypto'
 import { attachPaymentProofSignedUrl, getPaymentProofPath } from '@/lib/storage/payment-proof'
+import { hasValidImageSignature } from '@/lib/storage/validation'
 
 function toOrderRecord(order: any) {
   return {
@@ -79,7 +80,7 @@ export async function uploadPaymentProof(
 ) {
   const session = await getCustomerSession()
   const safeOrderNo = String(orderNo || '').trim()
-  if (!session || !safeOrderNo || !file) return { error: 'Sesi atau data tidak valid.' }
+  if (!session || !safeOrderNo || !(file instanceof File)) return { error: 'Sesi atau data tidak valid.' }
 
   const allowedTypes: Record<string, string> = {
     'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp',
@@ -107,13 +108,7 @@ export async function uploadPaymentProof(
     return { error: order.paymentStatus === 'paid' ? 'Pesanan ini sudah lunas.' : 'Status pembayaran tidak mengizinkan perubahan bukti.' }
   }
 
-  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer())
-  const isJpeg = bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-  const isPng = bytes.length >= 8 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
-  const isWebp = bytes.length >= 12 &&
-    String.fromCharCode(...bytes.slice(0, 4)) === 'RIFF' &&
-    String.fromCharCode(...bytes.slice(8, 12)) === 'WEBP'
-  if (!(isJpeg || isPng || isWebp)) {
+  if (!(await hasValidImageSignature(file))) {
     return { error: 'Format isi file bukti pembayaran tidak valid.' }
   }
 
@@ -135,6 +130,7 @@ export async function uploadPaymentProof(
       where: {
         orderNo: safeOrderNo, memberId: session.memberId,
         paymentStatus: order.paymentStatus, fulfillmentStatus: 'pending',
+        paymentProofUrl: order.paymentProofUrl,
       },
       data: { paymentProofUrl: uploadedKey, paymentStatus: 'pending_verification', updatedAt: new Date() },
     })
