@@ -33,7 +33,7 @@ export async function createAdminAccount(input: {
 
   try {
     await prisma.$transaction(async tx => {
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'new-admin:' + email}, 0))`
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${'new-admin:' + email}, 0))::text`
       const existing = await tx.user.findFirst({
         where: { email: { equals: email, mode: 'insensitive' } },
         select: { id: true },
