@@ -89,12 +89,15 @@ export async function saveAdminBanner(form: FormData) {
     if (existing) {
       await prisma.banner.update({ where: { id }, data: { title, link, isActive, imageUrl } })
       if (uploadedKey && existing.imageUrl && existing.imageUrl !== imageUrl) {
-        const refs = await prisma.banner.findFirst({
-          where: { imageUrl: existing.imageUrl, id: { not: id } }, select: { id: true },
-        })
-        if (!refs) {
-          try { await deleteStorageObject('banners', existing.imageUrl) }
-          catch (error) { console.warn('Gagal membersihkan gambar banner lama:', error) }
+        // Cleanup is best-effort after the database update has committed.
+        // A reference-check failure must never delete the newly saved image.
+        try {
+          const refs = await prisma.banner.findFirst({
+            where: { imageUrl: existing.imageUrl, id: { not: id } }, select: { id: true },
+          })
+          if (!refs) await deleteStorageObject('banners', existing.imageUrl)
+        } catch (error) {
+          console.warn('Gagal membersihkan gambar banner lama:', error)
         }
       }
     } else {
