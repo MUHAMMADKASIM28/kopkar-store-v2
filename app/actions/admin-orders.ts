@@ -131,6 +131,7 @@ export async function updateAdminOrderStatus(
 
   try {
     const data = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT set_config('app.actor', ${'admin:' + adminSession.userId}, true)`
       await tx.$queryRaw`SELECT order_no FROM public.orders WHERE order_no = ${safeOrderNo} FOR UPDATE`
       const order = await tx.order.findUnique({ where: { orderNo: safeOrderNo } })
       if (!order) throw new Error('Pesanan tidak ditemukan.')
@@ -232,31 +233,6 @@ export async function updateAdminOrderStatus(
         },
       })
 
-      const changedBy = 'admin:' + adminSession.userId
-      if (order.paymentStatus !== finalPayment) {
-        await tx.orderStatusLog.create({
-          data: {
-            orderNo: safeOrderNo,
-            field: 'payment_status',
-            oldValue: order.paymentStatus,
-            newValue: finalPayment,
-            changedBy,
-            note: 'Perubahan status pembayaran oleh admin',
-          },
-        })
-      }
-      if (order.fulfillmentStatus !== nextFulfillment) {
-        await tx.orderStatusLog.create({
-          data: {
-            orderNo: safeOrderNo,
-            field: 'fulfillment_status',
-            oldValue: order.fulfillmentStatus,
-            newValue: nextFulfillment,
-            changedBy,
-            note: 'Perubahan status pesanan oleh admin',
-          },
-        })
-      }
       return { success: true, payment_status: finalPayment, fulfillment_status: nextFulfillment }
     })
     return { success: true, data }
