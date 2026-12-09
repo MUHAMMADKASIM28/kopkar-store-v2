@@ -143,7 +143,7 @@ export default function ProductFormModal({
           <button
             type="button"
             onClick={onClose}
-            disabled={loading}
+            disabled={loading || isCompressing}
             className="p-2 bg-gray-100 rounded-full hover:bg-gray-200 transition-colors disabled:opacity-50"
           >
             <X size={18} />
@@ -188,6 +188,7 @@ export default function ProductFormModal({
               type="file"
               ref={fileInputRef}
               onChange={handleImageChange}
+              disabled={loading || isCompressing}
               accept="image/jpeg,image/png,image/webp"
               className="hidden"
             />
@@ -301,14 +302,14 @@ export default function ProductFormModal({
             <button
               type="button"
               onClick={onClose}
-              disabled={loading}
+              disabled={loading || isCompressing}
               className="flex-1 bg-gray-100 text-gray-700 font-bold py-3.5 rounded-xl hover:bg-gray-200 transition-colors"
             >
               Batal
             </button>
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || isCompressing}
               className="flex-1 bg-[#0d631b] text-white font-bold py-3.5 rounded-xl hover:bg-green-800 transition-colors disabled:opacity-50 flex justify-center items-center gap-2"
             >
               {loading ? (
