@@ -9,5 +9,5 @@ database currently has foreign keys from users.id and admin_sessions.user_id to
 auth.users(id); those constraints must be replaced before standalone admin account
 creation can work.
 
-The SQL draft is in prisma/migrations/standalone-admin-auth.sql. No database changes
+The SQL draft is in docs/sql/standalone-admin-auth-cutover.sql. No database changes
 are performed by this documentation or by the code commits.
