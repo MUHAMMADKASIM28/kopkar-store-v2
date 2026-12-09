@@ -3,8 +3,19 @@
 import { useState } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { loginAdmin } from "@/app/actions/admin-auth";
+import { useAuth } from "@/context/AuthContext";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function AdminLoginPage() {
+  const { user, isLoading: isAuthLoading } = useAuth();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (isAuthLoading || !user) return;
+    router.replace(user.role === "admin" ? "/admin" : "/");
+  }, [user, isAuthLoading, router]);
+
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -34,6 +45,10 @@ export default function AdminLoginPage() {
       setLoading(false);
     }
   };
+
+  if (isAuthLoading || user) {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f9f9ff] text-sm text-gray-500">Memeriksa sesi...</div>;
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f9f9ff] p-4">
