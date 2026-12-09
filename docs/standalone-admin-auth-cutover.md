@@ -1,13 +1,13 @@
-# Standalone admin authentication cutover (manual review required)
+# Standalone admin authentication cutover
 
-This is a manual SQL cutover draft. Do not run it until the database is backed up,
-the preflight query has been reviewed, and the owner has approved the cutover.
+Status: the standalone admin-auth cutover is already reflected in the inspected live
+Supabase PostgreSQL database (read-only inspection on 2026-12-09).
 
-The application code on this branch creates and verifies admin accounts using
-public.users and public.admin_credentials. It no longer uses Supabase Auth. The live
-database currently has foreign keys from users.id and admin_sessions.user_id to
-auth.users(id); those constraints must be replaced before standalone admin account
-creation can work.
+The live catalog confirms:
+- `public.users.id` has no foreign key to `auth.users(id)`.
+- `public.admin_sessions.user_id` references `public.users(id)`.
+- `public.admin_credentials.user_id` references `public.users(id)`.
 
-The SQL draft is in docs/sql/standalone-admin-auth-cutover.sql. No database changes
-are performed by this documentation or by the code commits.
+The SQL file at `docs/sql/standalone-admin-auth-cutover.sql` is a historical manual
+cutover draft. It is not an outstanding migration and must not be executed again.
+No database changes were made during this audit.
