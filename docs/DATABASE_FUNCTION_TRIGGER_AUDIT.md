@@ -88,9 +88,18 @@ The realtime function publishes only a generic `changed: true` signal; it does n
 
 The live database has `order_status_log` and its order/time index, but no trigger on `orders` writes to that table. A scan of the 14 server-action files on the audit branch found no reference to `orderStatusLog` or `order_status_log`.
 
-Therefore, although the table exists, automatic status-change history is not currently demonstrated by the inspected application path. This is a functional audit gap, not a proven data corruption issue. Decide whether status history is a required commercial control; if yes, design an atomic write in the same transaction as each payment/fulfillment status change, or a carefully scoped trigger, then test on disposable PostgreSQL first.
+An aggregate read-only query confirmed the table currently contains 0 rows across 0 orders. Therefore, although the table exists, automatic status-change history is not currently demonstrated by the inspected application path. This is a functional audit gap, not a proven data corruption issue. Decide whether status history is a required commercial control; if yes, design an atomic write in the same transaction as each payment/fulfillment status change, or a carefully scoped trigger, then test on disposable PostgreSQL first.
 
-## 7. Recommended follow-up
+## 7. Stock movement consistency sample
+
+A read-only comparison of each product's current stock against its latest stock movement found:
+- 16 of 25 products: latest movement balance matches current product stock.
+- 0 products: mismatch between latest movement balance and current stock.
+- 9 products: no stock movement row exists.
+
+The nine products without movement rows may be legacy/imported opening balances. This is not automatically an error, because movement history may have started after initial product creation. Confirm opening-balance policy before treating missing initial movements as defects.
+
+## 8. Recommended follow-up
 
 1. Keep current Prisma transaction paths; do not re-enable old RPC paths without review.
 2. Confirm and document that no external caller uses `create_new_order` or the legacy session/member RPC overloads.
