@@ -4,6 +4,24 @@ on:
   push:
     branches:
       - refactor/prisma-s3-foundation
+      - audit/commercial-readiness-fixes
+    paths:
+      - "package.json"
+      - "package-lock.json"
+      - "prisma/**"
+      - "prisma.config.ts"
+      - "lib/**"
+      - "app/**"
+      - "components/**"
+      - "proxy.ts"
+      - "next.config.ts"
+      - "tsconfig.json"
+      - ".env.example"
+      - ".github/workflows/prisma-foundation.yml"
+  pull_request:
+    branches:
+      - refactor/prisma-s3-foundation
+      - audit/commercial-readiness-fixes
     paths:
       - "package.json"
       - "package-lock.json"
@@ -20,7 +38,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   validate:
@@ -39,28 +57,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - name: Refresh lockfile for audited dependency overrides
-        id: lockfile
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "chore(deps): update security override lockfile"
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Push refreshed lockfile
-        if: steps.lockfile.outputs.changed == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh auth setup-git
-          git push
 
       - name: Install exact locked dependencies
         run: npm ci
