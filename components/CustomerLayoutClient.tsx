@@ -4,32 +4,23 @@ import { Suspense, useEffect } from "react";
 import CustomerHeader from "@/components/CustomerHeader";
 import CustomerBottomNav from "@/components/CustomerBottomNav";
 import LoadingScreen from "./LoadingScreen";
-import { useRouter, usePathname } from "next/navigation";
-
-function AdminGuard() {
-  const { user, isLoading } = useAuth();
-  const router = useRouter();
-  const pathname = usePathname();
-
-  useEffect(() => {
-    if (!isLoading && user && user.role === "admin") {
-      router.replace("/admin");
-    }
-  }, [user, isLoading, router, pathname]);
-
-  return null;
-}
+import { useRouter } from "next/navigation";
 
 export default function CustomerLayoutClient({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const auth = useAuth() as any;
-  const user = auth?.user;
-  const isLoggingOut = Boolean(auth?.isLoggingOut);
+  const { user, isLoading, isLoggingOut } = useAuth();
+  const router = useRouter();
 
-  if (isLoggingOut || (user && user.role === "admin")) {
+  useEffect(() => {
+    if (!isLoading && !isLoggingOut && user?.role === "admin") {
+      router.replace("/admin");
+    }
+  }, [user, isLoading, isLoggingOut, router]);
+
+  if (isLoggingOut || isLoading || user?.role === "admin") {
     const loadingText = isLoggingOut
       ? "Sedang mengeluarkan Anda..."
       : "Mengalihkan ke Portal Admin...";
@@ -48,7 +39,6 @@ export default function CustomerLayoutClient({
           <div className="h-16 md:h-20 w-full bg-white border-b border-gray-100"></div>
         }
       >
-        <AdminGuard />
         <CustomerHeader />
       </Suspense>
 
