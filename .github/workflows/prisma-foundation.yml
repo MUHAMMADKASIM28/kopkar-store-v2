@@ -85,7 +85,7 @@ jobs:
         run: npx prisma validate
 
       - name: Apply Prisma schema to disposable PostgreSQL
-        run: npx prisma db push --skip-generate
+        run: npx prisma db push
 
       - name: Verify Prisma PostgreSQL runtime connection
         run: node scripts/check-prisma-runtime.mjs
