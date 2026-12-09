@@ -126,6 +126,9 @@ export async function updateAdminOrderStatus(
     return { success: false, error: 'Data perubahan status tidak valid.' }
   }
 
+  const adminSession = await getAdminSession()
+  if (!adminSession) return { success: false, error: 'Sesi admin tidak valid. Silakan login kembali.' }
+
   try {
     const data = await prisma.$transaction(async tx => {
       await tx.$queryRaw`SELECT order_no FROM public.orders WHERE order_no = ${safeOrderNo} FOR UPDATE`
@@ -229,7 +232,7 @@ export async function updateAdminOrderStatus(
         },
       })
 
-      const changedBy = 'admin:' + (await getAdminSession())!.userId
+      const changedBy = 'admin:' + adminSession.userId
       if (order.paymentStatus !== finalPayment) {
         await tx.orderStatusLog.create({
           data: {
