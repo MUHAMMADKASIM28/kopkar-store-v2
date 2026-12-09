@@ -91,7 +91,7 @@ function PesananContent() {
     const matchSearch = !q || String(o.order_no || "").toLowerCase().includes(q) || items.some((item: any) => String(item.product_name || "").toLowerCase().includes(q));
 
     if (activeFilter === "Semua") return matchSearch;
-    if (activeFilter === "Menunggu Bayar") return o.fulfillment_status !== "cancelled" && (o.payment_status === "unpaid" || o.payment_status === "pending_verification") && matchSearch;
+    if (activeFilter === "Menunggu Bayar") return o.fulfillment_status !== "cancelled" && (o.payment_status === "unpaid" || o.payment_status === "pending_verification" || (o.payment_status === "cod_pending" && o.payment_method === "tunai")) && matchSearch;
     if (activeFilter === "Diproses") return (o.fulfillment_status === "pending" || o.fulfillment_status === "processing") && matchSearch;
     if (activeFilter === "Dikirim") return (o.fulfillment_status === "shipped" || o.fulfillment_status === "delivery") && matchSearch;
     if (activeFilter === "Selesai") return o.fulfillment_status === "completed" && matchSearch;
@@ -100,7 +100,7 @@ function PesananContent() {
   });
 
   const getFilterCount = (filter: string) => orders.filter((o) => {
-    if (filter === "Menunggu Bayar") return o.fulfillment_status !== "cancelled" && (o.payment_status === "unpaid" || o.payment_status === "pending_verification");
+    if (filter === "Menunggu Bayar") return o.fulfillment_status !== "cancelled" && (o.payment_status === "unpaid" || o.payment_status === "pending_verification" || (o.payment_status === "cod_pending" && o.payment_method === "tunai"));
     if (filter === "Diproses") return o.fulfillment_status === "pending" || o.fulfillment_status === "processing";
     if (filter === "Dikirim") return o.fulfillment_status === "shipped" || o.fulfillment_status === "delivery";
     if (filter === "Selesai") return o.fulfillment_status === "completed";
@@ -233,7 +233,7 @@ function PesananContent() {
                 <div className="p-4 bg-gray-50 border-t border-gray-100 flex justify-between items-center flex-wrap gap-2">
                   <div className="flex gap-2 w-full sm:w-auto justify-end">
                     <button type="button" onClick={() => setSelectedOrderDetail(order)} className="px-4 py-2 rounded-lg text-xs font-bold text-gray-600 bg-white border border-gray-200 hover:bg-gray-100 transition-colors">Lihat Detail</button>
-                    {isPending && order.payment_status === "unpaid" && (
+                    {isPending && (order.payment_status === "unpaid" || (order.payment_status === "cod_pending" && order.payment_method === "tunai")) && (
                       <button type="button" onClick={() => setOrderToCancel(order)} className="px-4 py-2 rounded-lg text-xs font-bold text-red-600 bg-white border border-red-200 hover:bg-red-50 transition-colors">Batalkan</button>
                     )}
                     {order.fulfillment_status !== "cancelled" && (
