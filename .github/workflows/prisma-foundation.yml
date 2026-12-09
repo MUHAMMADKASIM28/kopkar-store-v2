@@ -45,6 +45,20 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: kopkar_store
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d kopkar_store"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/kopkar_store
       KOPKAR_JWT_SECRET: build-only-not-a-real-secret-never-use-in-production-0123456789-abcdef
@@ -68,6 +82,12 @@ jobs:
 
       - name: Validate Prisma schema
         run: npx prisma validate
+
+      - name: Apply Prisma schema to disposable PostgreSQL
+        run: npx prisma db push --skip-generate
+
+      - name: Verify Prisma PostgreSQL runtime connection
+        run: node scripts/check-prisma-runtime.mjs
 
       - name: Generate Prisma Client
         run: npx prisma generate
