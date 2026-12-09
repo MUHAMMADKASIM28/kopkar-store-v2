@@ -79,6 +79,22 @@ export async function recordAdminStoreSale(input: {
     return { success: false, error: 'Data transaksi toko tidak valid.' }
   }
 
+  // Merge duplicate product lines and sort IDs so concurrent sales acquire row locks
+  // in a stable order. This reduces deadlock risk when two admins sell overlapping items.
+  const quantities = new Map<string, number>()
+  for (const item of items) {
+    const productId = item.product_id.trim()
+    const qty = Number(item.qty)
+    const nextQty = (quantities.get(productId) || 0) + qty
+    if (!Number.isSafeInteger(nextQty) || nextQty > 100000) {
+      return { success: false, error: 'Jumlah gabungan setiap produk maksimal 100.000 unit per transaksi.' }
+    }
+    quantities.set(productId, nextQty)
+  }
+  const normalizedItems = [...quantities.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([product_id, qty]) => ({ product_id, qty }))
+
   const notes = String(input.notes || '').slice(0, 1000)
   const customerName = String(input.customerName || '').trim().slice(0, 150)
   const memberNo = String(input.memberNo || '').trim().slice(0, 80)
@@ -90,6 +106,7 @@ export async function recordAdminStoreSale(input: {
 
   try {
     await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'admin:' + identity.admin.id}, true)`
       const existing = await tx.order.findUnique({ where: { orderNo }, select: { orderNo: true } })
       if (existing) throw new Error('Nomor transaksi sudah digunakan.')
       const isCredit = paymentMethod === 'kredit'
@@ -110,9 +127,9 @@ export async function recordAdminStoreSale(input: {
       let subtotal = 0
       let discountTotal = 0
       const appliedDiscountIds = new Set<string>()
-      for (const item of items) {
-        const productId = item.product_id.trim()
-        const qty = Number(item.qty)
+      for (const item of normalizedItems) {
+        const productId = item.product_id
+        const qty = item.qty
         const locked = await tx.$queryRaw<Array<{
           id: string; name: string; unit: string | null; price: number; stock: number; is_active: boolean;
         }>>`

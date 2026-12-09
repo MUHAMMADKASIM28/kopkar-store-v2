@@ -1,8 +1,9 @@
 // Introspected baseline from the existing Supabase PostgreSQL database.
 // This file describes the current schema only. It does not authorize or create migrations.
 generator client {
-  provider = "prisma-client"
-  output   = "../generated/prisma"
+  provider        = "prisma-client"
+  output          = "../generated/prisma"
+  previewFeatures = ["partialIndexes"]
 }
 
 datasource db {
@@ -31,12 +32,15 @@ model AdminCredentials {
 }
 
 model AdminLoginAttempt {
-  id          BigInt   @id
+  // admin_login_attempts.id is GENERATED ALWAYS AS IDENTITY in the SQL migration.
+  id          BigInt   @id @default(autoincrement())
   email       String
   ipAddress   String?  @map("ip_address") @db.Inet
   success     Boolean  @default(false)
   attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(6)
 
+  // The email index uses lower(email), an expression index Prisma cannot model yet.
+  @@index([ipAddress, attemptedAt(sort: Desc)], map: "admin_login_attempts_ip_recent_idx", where: raw("success = false AND ip_address IS NOT NULL"))
   @@map("admin_login_attempts")
 }
 
@@ -50,6 +54,7 @@ model AdminSession {
   authSessionId String?   @map("auth_session_id")
   user          User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
+  @@index([authSessionId], map: "admin_sessions_auth_session_id_idx", where: raw("auth_session_id IS NOT NULL"))
   @@map("admin_sessions")
 }
 
@@ -107,6 +112,8 @@ model LoginAttempt {
   attemptedAt DateTime @default(now()) @map("attempted_at") @db.Timestamptz(6)
 
   @@index([noAnggota, attemptedAt(sort: Desc)], map: "idx_login_attempts")
+  // The member failed-attempt index uses lower(trim(no_anggota)), an expression index.
+  @@index([ipAddress, attemptedAt(sort: Desc)], map: "login_attempts_ip_failed_recent_idx", where: raw("success = false AND ip_address IS NOT NULL"))
   @@map("login_attempts")
 }
 
@@ -217,6 +224,7 @@ model Product {
   stockMovements StockMovement[]
 
   @@index([isActive], map: "idx_products_active")
+  @@index([category], map: "idx_products_category", where: raw("is_active"))
   @@map("products")
 }
 
@@ -265,5 +273,6 @@ model UserAddress {
   member       Member   @relation(fields: [memberId], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([memberId], map: "idx_user_addresses_member")
+  @@unique([memberId], map: "uq_user_addresses_default", where: raw("is_default = true"))
   @@map("user_addresses")
 }

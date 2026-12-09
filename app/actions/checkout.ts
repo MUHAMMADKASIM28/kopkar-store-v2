@@ -48,6 +48,7 @@ export async function processCheckout(
 
   try {
     const orderNo = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
       // Aggregate duplicate product lines and lock products in deterministic order.
       const quantities = new Map<string, number>()
       for (const item of normalizedItems) {

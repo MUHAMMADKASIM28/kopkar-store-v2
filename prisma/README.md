@@ -16,15 +16,20 @@ relations needed by Prisma Client.
 - No application code has been switched to Prisma yet. Existing Supabase access remains
   in place until each feature has been migrated and tested.
 
-## Known provider dependencies
+## Application-owned admin identity
 
-1. `public.users.id` currently references `auth.users(id)` in the live database. A manual SQL cutover draft is stored at `prisma/migrations/standalone-admin-auth.sql`.
-2. `public.admin_sessions.user_id` currently references `auth.users(id)` in the live database; the draft replaces it with a reference to `public.users(id)`.
-3. `public.admin_credentials.user_id` references `public.users(id)`.
+The inspected live database has already completed the standalone admin-auth cutover:
 
-The first two foreign keys intentionally are not modelled as Prisma application
-relations. Removing them requires a separate reviewed data-preserving cutover. Do not
-drop or rewrite these constraints as part of Prisma setup.
+- `public.users.id` is the application-owned UUID primary key; the live catalog shows no
+  foreign key from it to `auth.users(id)`.
+- `public.admin_sessions.user_id` references `public.users(id)`.
+- `public.admin_credentials.user_id` references `public.users(id)`.
+- `admin_sessions.auth_session_id` remains as a nullable legacy column with a partial
+  index; it is not a foreign-key dependency on Supabase Auth.
+
+The SQL file at `docs/sql/standalone-admin-auth-cutover.sql` is a historical manual
+cutover draft. It is retained for audit context only and must not be run again against
+the current live database.
 
 ## PostgreSQL types and constraints
 
@@ -42,22 +47,25 @@ drop or rewrite these constraints as part of Prisma setup.
   - `stock_movements`: allowed movement type and balance arithmetic.
   - `users`: role must be `admin`.
 
-## Indexes not represented exactly in Prisma Schema Language
+## Partial and expression indexes
 
-The following indexes are partial or expression indexes and must be preserved by reviewed
-SQL migrations; do not recreate them as ordinary Prisma indexes because that changes
-their semantics:
+The schema enables Prisma's `partialIndexes` Preview feature and models the live partial
+indexes that Prisma can represent without changing their predicates:
 
-- `admin_login_attempts_email_recent_idx`
 - `admin_login_attempts_ip_recent_idx`
 - `admin_sessions_auth_session_id_idx`
 - `login_attempts_ip_failed_recent_idx`
-- `login_attempts_member_failed_recent_idx`
-- `products_category`
+- `idx_products_category`
 - `uq_user_addresses_default`
 
-Other ordinary indexes and unique indexes are represented in the Prisma schema where
-possible. Compare against `pg_indexes` after every future migration.
+Two live indexes use PostgreSQL expression keys and are not fully expressible in Prisma
+Schema Language yet. Preserve them in reviewed SQL migrations:
+
+- `admin_login_attempts_email_recent_idx` on `lower(email)`
+- `login_attempts_member_failed_recent_idx` on `lower(trim(no_anggota))`
+
+The `partialIndexes` feature is Preview. Validate generated migrations carefully and
+compare against `pg_indexes` after every future schema change.
 
 ## Storage migration requirement
 

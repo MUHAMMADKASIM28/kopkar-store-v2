@@ -128,15 +128,20 @@ export async function uploadPaymentProof(
   }
 
   try {
-    const updated = await prisma.order.updateMany({
-      where: {
-        orderNo: safeOrderNo, memberId: session.memberId,
-        paymentStatus: order.paymentStatus, fulfillmentStatus: 'pending',
-        paymentProofUrl: order.paymentProofUrl,
-      },
-      data: { paymentProofUrl: uploadedKey, paymentStatus: 'pending_verification', updatedAt: new Date() },
+    const updated = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
+      const result = await tx.order.updateMany({
+        where: {
+          orderNo: safeOrderNo, memberId: session.memberId,
+          paymentStatus: order.paymentStatus, fulfillmentStatus: 'pending',
+          paymentProofUrl: order.paymentProofUrl,
+        },
+        data: { paymentProofUrl: uploadedKey, paymentStatus: 'pending_verification', updatedAt: new Date() },
+      })
+      if (result.count !== 1) return false
+      return true
     })
-    if (updated.count !== 1) {
+    if (!updated) {
       await deleteStorageObject('payment-proofs', uploadedKey)
       return { error: 'Status pesanan berubah. Muat ulang halaman lalu coba kembali.' }
     }
@@ -162,6 +167,7 @@ export async function cancelOrder(orderNo: string, _untrustedMemberId?: string) 
 
   try {
     await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
       await tx.$queryRaw`SELECT order_no FROM public.orders
         WHERE order_no = ${safeOrderNo} AND member_id = ${session.memberId}::uuid FOR UPDATE`
       const order = await tx.order.findFirst({

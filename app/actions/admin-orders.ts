@@ -126,8 +126,12 @@ export async function updateAdminOrderStatus(
     return { success: false, error: 'Data perubahan status tidak valid.' }
   }
 
+  const adminSession = await getAdminSession()
+  if (!adminSession) return { success: false, error: 'Sesi admin tidak valid. Silakan login kembali.' }
+
   try {
     const data = await prisma.$transaction(async tx => {
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'admin:' + adminSession.userId}, true)`
       await tx.$queryRaw`SELECT order_no FROM public.orders WHERE order_no = ${safeOrderNo} FOR UPDATE`
       const order = await tx.order.findUnique({ where: { orderNo: safeOrderNo } })
       if (!order) throw new Error('Pesanan tidak ditemukan.')
@@ -228,6 +232,7 @@ export async function updateAdminOrderStatus(
           updatedAt: new Date(),
         },
       })
+
       return { success: true, payment_status: finalPayment, fulfillment_status: nextFulfillment }
     })
     return { success: true, data }

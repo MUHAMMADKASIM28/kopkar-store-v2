@@ -1,4 +1,6 @@
 -- Record initial and subsequent payment/fulfillment status transitions.
+CREATE SCHEMA IF NOT EXISTS private;
+
 -- This migration is committed to the feature branch only; do not apply to Production
 -- until reviewed and tested against the Preview database.
 
