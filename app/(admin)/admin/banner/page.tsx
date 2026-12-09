@@ -326,7 +326,7 @@ export default function AdminBanners() {
               <button
                 type="button"
                 onClick={() => setIsModalOpen(false)}
-                disabled={isSaving}
+                disabled={isSaving || isCompressing}
                 className="p-2 bg-gray-100 rounded-full hover:bg-gray-200 disabled:opacity-50"
               >
                 <X size={18} />
@@ -361,6 +361,7 @@ export default function AdminBanners() {
                   )}
                   <input
                     type="file"
+                    disabled={isSaving || isCompressing}
                     accept="image/jpeg,image/png,image/webp"
                     onChange={handleImageChange}
                     className="hidden"
@@ -425,14 +426,14 @@ export default function AdminBanners() {
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  disabled={isSaving}
+                  disabled={isSaving || isCompressing}
                   className="flex-1 bg-gray-100 text-gray-700 font-bold py-3 rounded-xl hover:bg-gray-200 disabled:opacity-50"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={isSaving}
+                  disabled={isSaving || isCompressing}
                   className="flex-1 bg-[#0d631b] text-white font-bold py-3 rounded-xl hover:bg-green-800 disabled:opacity-50 flex justify-center items-center gap-2"
                 >
                   {isSaving ? (
