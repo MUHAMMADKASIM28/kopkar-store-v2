@@ -48,7 +48,7 @@ The following constraints were observed in `pg_constraint` and must be preserved
 - `stock_movements_type_check`
 - `users_role_check`
 
-These are not defects in the live database. They are additional database invariants outside the current Prisma schema representation. Preserve them in SQL migration history or a separately reviewed SQL baseline.
+These are not defects in the live database. They are additional database invariants outside the current Prisma schema representation. Preserve them in SQL migration history or a separately reviewed SQL baseline. The catalog reported 56 total constraints in `public`; all 56 are validated.
 
 ### 3. Aggregate integrity checks
 
@@ -66,7 +66,11 @@ All following counts were obtained from read-only aggregate queries:
 
 The 17 orders without `member_id` are all `fulfillment_type = 'store'` completed transactions. They are split across the expected offline payment methods/statuses (Kopocket, kredit, QRIS, and tunai). This is consistent with offline/store-sale records and is not classified as an orphaned customer order.
 
-### 4. Index review note
+### 4. Index health and review note
+
+- The live catalog reported 44 indexes in `public`; all 44 were valid and ready (0 invalid, 0 not-ready).
+- All 56 constraints in `public` were validated (0 unvalidated).
+
 
 The live database has non-unique indexes `idx_members_no_anggota` and `idx_members_nik` in addition to unique indexes on the same columns (`members_no_anggota_key`, `members_nik_key`). These are potential redundant indexes, but no index was dropped. Review query plans and Supabase index-usage data over representative workload before considering removal.
 
