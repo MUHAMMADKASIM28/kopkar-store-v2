@@ -89,7 +89,6 @@ export default function AdminBanners() {
       if (previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
       setImageFile(compressed);
       setPreviewUrl(URL.createObjectURL(compressed));
-      showToast("Gambar banner berhasil dioptimalkan.", "success");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Gagal memproses gambar.", "error");
     } finally {
