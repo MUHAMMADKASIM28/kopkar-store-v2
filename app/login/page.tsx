@@ -4,9 +4,16 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { loginMember } from "./actions";
+import { useAuth } from "@/context/AuthContext";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { user, isLoading: isAuthLoading } = useAuth();
+
+  useEffect(() => {
+    if (isAuthLoading || !user) return;
+    router.replace(user.role === "admin" ? "/admin" : "/");
+  }, [user, isAuthLoading, router]);
   
   const [noAng, setNoAng] = useState("");
   const [sap, setSap] = useState("");
@@ -37,6 +44,10 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
+
+  if (isAuthLoading || user) {
+    return <div className="min-h-screen flex items-center justify-center bg-[#f9f9ff] text-sm text-gray-500">Memeriksa sesi...</div>;
+  }
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#f9f9ff] p-4">
