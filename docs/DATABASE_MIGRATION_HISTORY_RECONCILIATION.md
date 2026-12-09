@@ -106,3 +106,21 @@ Until the reconciliation is complete, do not run:
 The application can continue using the current live database. This finding blocks a
 safe, reproducible database rebuild or provider migration; it does not mean that the
 current live database is necessarily corrupt.
+## Additional source-recovery check (2026-12-09)
+
+A follow-up read-only search checked the migration directories on every accessible
+branch containing the Supabase migration folder: `audit/commercial-readiness-fixes`,
+`audit/security-hardening`, `backup/pre-remediation-20261204`,
+`refactor/prisma-s3-foundation`, `security/remediation-20261204`, and
+`security/remediation-jwt`. None contains the eight missing remote SQL files under
+their recorded names. GitHub commit search for those eight exact migration names also
+returned no matching commits. The repository's `main` branch currently has no
+`supabase/migrations/` directory.
+
+This narrows the recovery path: the original SQL is not present in the currently
+accessible repository branches or indexed commit search. It may still exist in an
+external backup, a developer's local clone, Supabase CLI cache, or another source not
+available through this repository inspection. Do not fabricate replacement historical
+migrations from their names. If originals cannot be recovered, treat a fresh baseline
+as a separately reviewed snapshot, not as a reconstruction of the original migration
+history.
