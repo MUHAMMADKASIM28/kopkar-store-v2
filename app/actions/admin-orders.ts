@@ -45,6 +45,27 @@ export async function assertAdminSession() {
     : { success: false, error: 'Sesi admin tidak valid. Silakan login kembali.' }
 }
 
+export async function getAdminPendingReviewCount() {
+  if (!(await requireActiveAdmin())) {
+    return { success: false, count: 0, error: 'Sesi admin tidak valid.' }
+  }
+  try {
+    const count = await prisma.order.count({
+      where: {
+        fulfillmentStatus: { not: 'cancelled' },
+        OR: [
+          { fulfillmentStatus: 'pending' },
+          { paymentStatus: 'pending_verification' },
+        ],
+      },
+    })
+    return { success: true, count }
+  } catch (error) {
+    console.error('Gagal menghitung pesanan yang perlu ditinjau:', error)
+    return { success: false, count: 0, error: 'Gagal menghitung pesanan.' }
+  }
+}
+
 export async function getAdminOrders() {
   if (!(await requireActiveAdmin())) {
     return { success: false, error: 'Sesi admin tidak valid. Silakan login kembali.' }
