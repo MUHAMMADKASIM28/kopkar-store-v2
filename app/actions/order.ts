@@ -129,6 +129,7 @@ export async function uploadPaymentProof(
 
   try {
     const updated = await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
       const result = await tx.order.updateMany({
         where: {
           orderNo: safeOrderNo, memberId: session.memberId,
@@ -138,18 +139,6 @@ export async function uploadPaymentProof(
         data: { paymentProofUrl: uploadedKey, paymentStatus: 'pending_verification', updatedAt: new Date() },
       })
       if (result.count !== 1) return false
-      if (order.paymentStatus !== 'pending_verification') {
-        await tx.orderStatusLog.create({
-          data: {
-            orderNo: safeOrderNo,
-            field: 'payment_status',
-            oldValue: order.paymentStatus,
-            newValue: 'pending_verification',
-            changedBy: 'member:' + session.memberId,
-            note: 'Pelanggan mengunggah bukti pembayaran',
-          },
-        })
-      }
       return true
     })
     if (!updated) {
@@ -178,6 +167,7 @@ export async function cancelOrder(orderNo: string, _untrustedMemberId?: string) 
 
   try {
     await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
       await tx.$queryRaw`SELECT order_no FROM public.orders
         WHERE order_no = ${safeOrderNo} AND member_id = ${session.memberId}::uuid FOR UPDATE`
       const order = await tx.order.findFirst({
@@ -225,16 +215,6 @@ export async function cancelOrder(orderNo: string, _untrustedMemberId?: string) 
       await tx.order.update({
         where: { orderNo: safeOrderNo },
         data: { fulfillmentStatus: 'cancelled', updatedAt: new Date() },
-      })
-      await tx.orderStatusLog.create({
-        data: {
-          orderNo: safeOrderNo,
-          field: 'fulfillment_status',
-          oldValue: order.fulfillmentStatus,
-          newValue: 'cancelled',
-          changedBy: 'member:' + session.memberId,
-          note: 'Pembatalan pesanan oleh pelanggan',
-        },
       })
     })
     return { success: true }
