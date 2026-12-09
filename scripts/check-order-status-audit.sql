@@ -90,24 +90,18 @@ END;
 $;
 
 -- If writing the audit row fails, the order update must roll back too.
-CREATE SCHEMA audit_ci;
+-- A temporary CHECK constraint rejects only the test transition.
+ALTER TABLE public.order_status_log
+ADD CONSTRAINT audit_ci_reject_cancelled_status
+CHECK (
+  NOT (
+    order_no = 'AUDIT-CI-ORDER-STATUS'
+    AND field = 'fulfillment_status'
+    AND new_value = 'cancelled'
+  )
+);
 
-CREATE FUNCTION audit_ci.reject_order_audit_insert()
-RETURNS trigger
-LANGUAGE plpgsql
-AS $
-BEGIN
-  RAISE EXCEPTION 'Intentional audit failure for rollback test';
-END;
-$;
-
-CREATE TRIGGER audit_ci_force_log_failure
-BEFORE INSERT ON public.order_status_log
-FOR EACH ROW
-WHEN (NEW.order_no = 'AUDIT-CI-ORDER-STATUS')
-EXECUTE FUNCTION audit_ci.reject_order_audit_insert();
-
-DO $
+DO $$
 BEGIN
   BEGIN
     UPDATE public.orders
@@ -115,15 +109,13 @@ BEGIN
     WHERE order_no = 'AUDIT-CI-ORDER-STATUS';
     RAISE EXCEPTION 'Expected audit failure did not occur';
   EXCEPTION
-    WHEN OTHERS THEN
-      IF SQLERRM = 'Expected audit failure did not occur' THEN
-        RAISE;
-      END IF;
+    WHEN check_violation THEN
+      NULL;
   END;
 END;
-$;
+$$;
 
-DO $
+DO $$
 BEGIN
   IF (SELECT fulfillment_status FROM public.orders
       WHERE order_no = 'AUDIT-CI-ORDER-STATUS') <> 'processing' THEN
@@ -134,9 +126,9 @@ BEGIN
     RAISE EXCEPTION 'Failed audit attempt left an unexpected audit row';
   END IF;
 END;
-$;
+$$;
 
-DROP TRIGGER audit_ci_force_log_failure ON public.order_status_log;
-DROP SCHEMA audit_ci CASCADE;
+ALTER TABLE public.order_status_log
+DROP CONSTRAINT audit_ci_reject_cancelled_status;
 
 ROLLBACK;
