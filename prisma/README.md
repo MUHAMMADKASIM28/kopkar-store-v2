@@ -18,13 +18,17 @@ relations needed by Prisma Client.
 
 ## Known provider dependencies
 
-1. `public.users.id` currently references `auth.users(id)` in the live database. A manual SQL cutover draft is stored at `prisma/migrations/standalone-admin-auth.sql`.
+1. `public.users.id` currently references `auth.users(id)` in the live database. A manual SQL cutover draft is stored at `docs/sql/standalone-admin-auth-cutover.sql`.
 2. `public.admin_sessions.user_id` currently references `auth.users(id)` in the live database; the draft replaces it with a reference to `public.users(id)`.
 3. `public.admin_credentials.user_id` references `public.users(id)`.
 
 The first two foreign keys intentionally are not modelled as Prisma application
 relations. Removing them requires a separate reviewed data-preserving cutover. Do not
 drop or rewrite these constraints as part of Prisma setup.
+
+The manual cutover SQL draft is stored under `docs/sql/`, outside the configured
+`prisma/migrations/` directory. Do not put standalone SQL drafts in Prisma's migration
+folder; that folder is reserved for Prisma's timestamped migration directories.
 
 ## PostgreSQL types and constraints
 
