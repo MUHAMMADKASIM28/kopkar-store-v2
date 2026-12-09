@@ -131,7 +131,7 @@ export async function updateAdminOrderStatus(
 
   try {
     const data = await prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT set_config('app.actor', ${'admin:' + adminSession.userId}, true)`
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'admin:' + adminSession.userId}, true)`
       await tx.$queryRaw`SELECT order_no FROM public.orders WHERE order_no = ${safeOrderNo} FOR UPDATE`
       const order = await tx.order.findUnique({ where: { orderNo: safeOrderNo } })
       if (!order) throw new Error('Pesanan tidak ditemukan.')
