@@ -95,7 +95,6 @@ export default function ProductFormModal({
       if (previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
       setImageFile(compressed);
       setPreviewUrl(URL.createObjectURL(compressed));
-      showToast("Gambar berhasil dioptimalkan.", "success");
     } catch (error) {
       showToast(error instanceof Error ? error.message : "Gagal memproses gambar.", "error");
     } finally {
