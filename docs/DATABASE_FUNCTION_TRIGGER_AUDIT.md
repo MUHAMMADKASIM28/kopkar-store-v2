@@ -126,15 +126,19 @@ This is a preventive lock-ordering improvement, not proof that all transaction r
 
 ## 10. Order status audit-log implementation (audit branch)
 
-The application now writes `order_status_log` records in the same Prisma transaction as the corresponding order update:
+The authoritative audit writer is the PostgreSQL trigger in `supabase/migrations/20261209050000_order_status_audit_log.sql`, not duplicate application-level inserts.
 
-- Admin payment-status changes: `payment_status`, old value, new value, `admin:<user UUID>`, and an explanatory note.
-- Admin fulfillment-status changes: `fulfillment_status`, old value, new value, `admin:<user UUID>`, and an explanatory note.
-- Customer payment-proof submission: logs the transition to `pending_verification` as `member:<member UUID>`; replacing a proof while already pending verification does not create a false status-change entry.
-- Customer cancellation: logs the transition to `cancelled` as `member:<member UUID>`.
+- On `INSERT` into `orders`, the trigger records both initial payment and fulfillment statuses (`old_value = NULL`).
+- On updates, it records only fields whose status actually changed (`IS DISTINCT FROM`).
+- The trigger writes to `order_status_log` in the same database transaction. If the audit insert fails, the order insert/update also fails.
+- The trigger function uses an empty `search_path` and schema-qualified table references.
 
-If the audit-log insert fails, the surrounding transaction fails too, so the status update is rolled back rather than committed without its history. Repeated requests that do not actually change a status do not create duplicate status-change entries.
+The application sets transaction-local `app.actor` context after authenticating the actor and before order writes:
+- Online checkout and customer proof upload/cancellation: `member:<member UUID>`.
+- Admin order status updates and offline store sales: `admin:<admin user UUID>`.
 
-Scope note: this application-level coverage applies to these current customer/admin server-action paths. It does not retroactively create history for existing orders and does not automatically audit direct SQL or any future RPC/service that updates `orders` outside these paths. Order creation's initial status values are not treated as transitions in this implementation. Before enabling other write paths, they must use the same transactional logging contract or a database trigger-based audit design must be reviewed.
+The context is set with PostgreSQL `set_config(..., true)`, so it is scoped to the current transaction and does not leak to pooled connections. Direct SQL/RPC writes that do not set this context are still audited, but their `changed_by` is NULL; those write paths should be updated to establish a trusted actor context where one is available.
 
-No Production migration or data change was applied. The live `order_status_log` table remains unchanged until the code branch is reviewed and released through the reconciled migration process.
+Application code deliberately does not insert duplicate `order_status_log` rows. Status changes that do not actually change a value create no transition entry. The trigger also records initial status on new orders, including offline store transactions.
+
+No Production migration or data change was applied. The trigger migration remains on the audit branch and must go through the reconciled migration and Preview validation process before any Production release.
