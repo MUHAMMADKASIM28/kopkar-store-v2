@@ -5,6 +5,7 @@ import { X, UploadCloud, Loader2 } from "lucide-react";
 import { getSafeImageUrl } from "@/lib/utils";
 import { saveAdminProduct } from "@/app/actions/admin-products";
 import CustomSelect from "@/components/ui/CustomSelect";
+import { compressAdminImage } from "@/lib/compress-admin-image";
 
 const getProductStoragePath = (imageUrl: string | null | undefined) => {
   if (!imageUrl) return null;
@@ -34,6 +35,7 @@ export default function ProductFormModal({
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [loading, setLoading] = useState(false);
+  const [isCompressing, setIsCompressing] = useState(false);
   const [formData, setFormData] = useState<any>({
     ...initialData,
     price: Number(initialData?.price || 0),
@@ -79,21 +81,26 @@ export default function ProductFormModal({
     setFormData({ ...formData, stock: safeVal });
   };
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    if (file.size > 3 * 1024 * 1024) {
-      showToast("Ukuran gambar maksimal 3 MB", "error");
-      return;
+    setIsCompressing(true);
+    try {
+      const compressed = await compressAdminImage(file, {
+        maxDimension: 1200,
+        maxOutputBytes: 1.5 * 1024 * 1024,
+      });
+      if (previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+      setImageFile(compressed);
+      setPreviewUrl(URL.createObjectURL(compressed));
+      showToast("Gambar berhasil dioptimalkan.", "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Gagal memproses gambar.", "error");
+    } finally {
+      setIsCompressing(false);
     }
-
-    if (previewUrl && previewUrl.startsWith("blob:")) {
-      URL.revokeObjectURL(previewUrl);
-    }
-
-    setImageFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -181,11 +188,11 @@ export default function ProductFormModal({
               type="file"
               ref={fileInputRef}
               onChange={handleImageChange}
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp"
               className="hidden"
             />
             <p className="text-[11px] text-gray-500 mt-2">
-              Klik kotak di atas untuk memilih gambar (maks. 3 MB)
+              Klik untuk memilih gambar (JPG/PNG/WebP, maks. 12 MB sebelum kompresi)
             </p>
           </div>
 
@@ -309,7 +316,7 @@ export default function ProductFormModal({
                   <Loader2 size={18} className="animate-spin" /> Menyimpan...
                 </>
               ) : (
-                "Simpan Produk"
+                isCompressing ? "Memproses Gambar..." : "Simpan Produk"
               )}
             </button>
           </div>
