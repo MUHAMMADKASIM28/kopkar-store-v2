@@ -228,6 +228,32 @@ export async function updateAdminOrderStatus(
           updatedAt: new Date(),
         },
       })
+
+      const changedBy = 'admin:' + (await getAdminSession())!.userId
+      if (order.paymentStatus !== finalPayment) {
+        await tx.orderStatusLog.create({
+          data: {
+            orderNo: safeOrderNo,
+            field: 'payment_status',
+            oldValue: order.paymentStatus,
+            newValue: finalPayment,
+            changedBy,
+            note: 'Perubahan status pembayaran oleh admin',
+          },
+        })
+      }
+      if (order.fulfillmentStatus !== nextFulfillment) {
+        await tx.orderStatusLog.create({
+          data: {
+            orderNo: safeOrderNo,
+            field: 'fulfillment_status',
+            oldValue: order.fulfillmentStatus,
+            newValue: nextFulfillment,
+            changedBy,
+            note: 'Perubahan status pesanan oleh admin',
+          },
+        })
+      }
       return { success: true, payment_status: finalPayment, fulfillment_status: nextFulfillment }
     })
     return { success: true, data }
