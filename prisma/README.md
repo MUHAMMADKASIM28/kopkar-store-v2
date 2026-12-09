@@ -16,19 +16,20 @@ relations needed by Prisma Client.
 - No application code has been switched to Prisma yet. Existing Supabase access remains
   in place until each feature has been migrated and tested.
 
-## Known provider dependencies
+## Application-owned admin identity
 
-1. `public.users.id` currently references `auth.users(id)` in the live database. A manual SQL cutover draft is stored at `docs/sql/standalone-admin-auth-cutover.sql`.
-2. `public.admin_sessions.user_id` currently references `auth.users(id)` in the live database; the draft replaces it with a reference to `public.users(id)`.
-3. `public.admin_credentials.user_id` references `public.users(id)`.
+The inspected live database has already completed the standalone admin-auth cutover:
 
-The first two foreign keys intentionally are not modelled as Prisma application
-relations. Removing them requires a separate reviewed data-preserving cutover. Do not
-drop or rewrite these constraints as part of Prisma setup.
+- `public.users.id` is the application-owned UUID primary key; the live catalog shows no
+  foreign key from it to `auth.users(id)`.
+- `public.admin_sessions.user_id` references `public.users(id)`.
+- `public.admin_credentials.user_id` references `public.users(id)`.
+- `admin_sessions.auth_session_id` remains as a nullable legacy column with a partial
+  index; it is not a foreign-key dependency on Supabase Auth.
 
-The manual cutover SQL draft is stored under `docs/sql/`, outside the configured
-`prisma/migrations/` directory. Do not put standalone SQL drafts in Prisma's migration
-folder; that folder is reserved for Prisma's timestamped migration directories.
+The SQL file at `docs/sql/standalone-admin-auth-cutover.sql` is a historical manual
+cutover draft. It is retained for audit context only and must not be run again against
+the current live database.
 
 ## PostgreSQL types and constraints
 
