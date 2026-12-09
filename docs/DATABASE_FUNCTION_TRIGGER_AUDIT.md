@@ -50,11 +50,11 @@ Two `create_customer_session` overloads exist and are executable only by `servic
 - Five-argument version accepts explicit expiry, validates it is future and no more than 30 days.
 - Three-argument legacy version sets expiry to 30 days.
 
-The current application session helper inspected on the branch uses Prisma directly and enforces a 30-minute idle timeout while validating the cookie JWT and hashed token record. The legacy three-argument RPC should not be reused for new code because its fixed 30-day expiry is inconsistent with the current session policy.
+The current application login action creates the JWT and hashed session record through Prisma directly (30-day absolute token expiry); `lib/auth/customer-session.ts` additionally enforces a 30-minute idle timeout while validating the cookie JWT and hashed token record. The legacy three-argument RPC should not be reused for new code because its fixed 30-day expiry is inconsistent with the current session policy.
 
 Other legacy member/session functions also remain:
 - `verify_member_login` uses older member column names such as `NO. ANG`, `SAP`, and `NIK`, unlike the current normalized member model.
-- `authenticate_member_with_rate_limit` is the current-shaped authentication RPC but the current branch's login action should be checked before relying on it; do not assume it is called merely because it exists.
+- `authenticate_member_with_rate_limit` is also not invoked by the current login action. The active `app/login/actions.ts` performs the rate-limit checks, member match, attempt logging, and session creation through Prisma transactions. Do not assume an RPC is active merely because it exists.
 
 ## 4. SECURITY DEFINER search_path
 
