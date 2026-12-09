@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import CustomerHeader from "@/components/CustomerHeader";
 import CustomerBottomNav from "@/components/CustomerBottomNav";
 import LoadingScreen from "./LoadingScreen";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 
 export default function CustomerLayoutClient({
   children,
@@ -13,6 +13,7 @@ export default function CustomerLayoutClient({
 }) {
   const { user, isLoading, isLoggingOut } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   useEffect(() => {
     if (!isLoading && !isLoggingOut && user?.role === "admin") {
@@ -20,10 +21,14 @@ export default function CustomerLayoutClient({
     }
   }, [user, isLoading, isLoggingOut, router]);
 
-  if (isLoggingOut || user?.role === "admin") {
+  // On the public entry URL, wait for session restoration before rendering
+  // customer content so an existing admin session never flashes the customer home.
+  if (isLoggingOut || user?.role === "admin" || (pathname === "/" && isLoading)) {
     const loadingText = isLoggingOut
       ? "Sedang mengeluarkan Anda..."
-      : "Mengalihkan ke Portal Admin...";
+      : user?.role === "admin"
+        ? "Mengalihkan ke Portal Admin..."
+        : "Memeriksa sesi...";
 
     return (
       <div className="min-h-screen flex items-center justify-center bg-gray-50">
