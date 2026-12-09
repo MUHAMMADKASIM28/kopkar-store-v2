@@ -124,3 +124,17 @@ The audit branch now normalizes offline-sale items before entering the transacti
 
 This is a preventive lock-ordering improvement, not proof that all transaction races are eliminated. The PostgreSQL disposable CI workflow validates schema/runtime/build but does not yet execute concurrent business-action integration tests. Add staging/disposable integration tests for two simultaneous sales with overlapping products in reverse input order, plus checkout-versus-sale and cancellation-versus-sale contention.
 
+## 10. Order status audit-log implementation (audit branch)
+
+The application now writes `order_status_log` records in the same Prisma transaction as the corresponding order update:
+
+- Admin payment-status changes: `payment_status`, old value, new value, `admin:<user UUID>`, and an explanatory note.
+- Admin fulfillment-status changes: `fulfillment_status`, old value, new value, `admin:<user UUID>`, and an explanatory note.
+- Customer payment-proof submission: logs the transition to `pending_verification` as `member:<member UUID>`; replacing a proof while already pending verification does not create a false status-change entry.
+- Customer cancellation: logs the transition to `cancelled` as `member:<member UUID>`.
+
+If the audit-log insert fails, the surrounding transaction fails too, so the status update is rolled back rather than committed without its history. Repeated requests that do not actually change a status do not create duplicate status-change entries.
+
+Scope note: this application-level coverage applies to these current customer/admin server-action paths. It does not retroactively create history for existing orders and does not automatically audit direct SQL or any future RPC/service that updates `orders` outside these paths. Order creation's initial status values are not treated as transitions in this implementation. Before enabling other write paths, they must use the same transactional logging contract or a database trigger-based audit design must be reviewed.
+
+No Production migration or data change was applied. The live `order_status_log` table remains unchanged until the code branch is reviewed and released through the reconciled migration process.
