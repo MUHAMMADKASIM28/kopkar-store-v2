@@ -166,10 +166,13 @@ export async function cancelOrder(orderNo: string, _untrustedMemberId?: string) 
         WHERE order_no = ${safeOrderNo} AND member_id = ${session.memberId}::uuid FOR UPDATE`
       const order = await tx.order.findFirst({
         where: { orderNo: safeOrderNo, memberId: session.memberId },
-        select: { orderNo: true, paymentStatus: true, fulfillmentStatus: true },
+        select: { orderNo: true, paymentMethod: true, paymentStatus: true, fulfillmentStatus: true },
       })
       if (!order) throw new Error('Pesanan tidak ditemukan')
-      if (order.fulfillmentStatus !== 'pending' || order.paymentStatus !== 'unpaid') {
+      const isUnpaidOrCodPending =
+        order.paymentStatus === 'unpaid' ||
+        (order.paymentStatus === 'cod_pending' && order.paymentMethod === 'tunai')
+      if (order.fulfillmentStatus !== 'pending' || !isUnpaidOrCodPending) {
         throw new Error('Pesanan hanya dapat dibatalkan pelanggan saat masih menunggu dan belum dibayar')
       }
 
