@@ -42,22 +42,25 @@ drop or rewrite these constraints as part of Prisma setup.
   - `stock_movements`: allowed movement type and balance arithmetic.
   - `users`: role must be `admin`.
 
-## Indexes not represented exactly in Prisma Schema Language
+## Partial and expression indexes
 
-The following indexes are partial or expression indexes and must be preserved by reviewed
-SQL migrations; do not recreate them as ordinary Prisma indexes because that changes
-their semantics:
+The schema enables Prisma's `partialIndexes` Preview feature and models the live partial
+indexes that Prisma can represent without changing their predicates:
 
-- `admin_login_attempts_email_recent_idx`
 - `admin_login_attempts_ip_recent_idx`
 - `admin_sessions_auth_session_id_idx`
 - `login_attempts_ip_failed_recent_idx`
-- `login_attempts_member_failed_recent_idx`
-- `products_category`
+- `idx_products_category`
 - `uq_user_addresses_default`
 
-Other ordinary indexes and unique indexes are represented in the Prisma schema where
-possible. Compare against `pg_indexes` after every future migration.
+Two live indexes use PostgreSQL expression keys and are not fully expressible in Prisma
+Schema Language yet. Preserve them in reviewed SQL migrations:
+
+- `admin_login_attempts_email_recent_idx` on `lower(email)`
+- `login_attempts_member_failed_recent_idx` on `lower(trim(no_anggota))`
+
+The `partialIndexes` feature is Preview. Validate generated migrations carefully and
+compare against `pg_indexes` after every future schema change.
 
 ## Storage migration requirement
 
