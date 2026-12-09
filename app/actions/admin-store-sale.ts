@@ -106,6 +106,7 @@ export async function recordAdminStoreSale(input: {
 
   try {
     await prisma.$transaction(async tx => {
+      await tx.$executeRaw`SELECT set_config('app.actor', ${'admin:' + identity.admin.id}, true)`
       const existing = await tx.order.findUnique({ where: { orderNo }, select: { orderNo: true } })
       if (existing) throw new Error('Nomor transaksi sudah digunakan.')
       const isCredit = paymentMethod === 'kredit'
