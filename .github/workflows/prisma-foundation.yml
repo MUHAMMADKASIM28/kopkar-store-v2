@@ -88,7 +88,7 @@ jobs:
       - name: Apply Prisma schema to disposable PostgreSQL
         run: npx prisma db push
 
-      - name: Verify order status audit trigger, actor attribution, and rollback on disposable PostgreSQL
+      - name: Verify order status audit trigger, actor attribution, and rollback on disposable PostgreSQL (retry)
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209050000_order_status_audit_log.sql
