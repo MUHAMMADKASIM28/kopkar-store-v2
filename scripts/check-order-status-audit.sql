@@ -70,7 +70,7 @@ UPDATE public.orders
 SET fulfillment_status = 'processing'
 WHERE order_no = 'AUDIT-CI-ORDER-STATUS';
 
-DO $
+DO $$
 BEGIN
   IF (SELECT count(*) FROM public.order_status_log
       WHERE order_no = 'AUDIT-CI-ORDER-STATUS') <> 4 THEN
@@ -87,7 +87,7 @@ BEGIN
     RAISE EXCEPTION 'Fulfillment transition or admin actor was not recorded';
   END IF;
 END;
-$;
+$$;
 
 -- If writing the audit row fails, the order update must roll back too.
 -- A temporary CHECK constraint rejects only the test transition.
