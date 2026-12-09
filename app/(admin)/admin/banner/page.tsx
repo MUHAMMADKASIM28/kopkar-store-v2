@@ -4,6 +4,7 @@ import { useToast } from "@/context/ToastContext";
 import { Plus, Edit, Trash2, X, AlertTriangle, Image as ImageIcon, Loader2 } from "lucide-react";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getSafeImageUrl } from "@/lib/utils";
+import { compressAdminImage } from "@/lib/compress-admin-image";
 import CustomSelect from "@/components/ui/CustomSelect";
 import { getAdminBanners, saveAdminBanner, deleteAdminBanner } from "@/app/actions/admin-banners";
 
@@ -31,6 +32,7 @@ export default function AdminBanners() {
 
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [isCompressing, setIsCompressing] = useState(false);
 
   const [formData, setFormData] = useState<any>({
     id: "",
@@ -67,17 +69,32 @@ export default function AdminBanners() {
     fetchBanners();
   }, [fetchBanners]);
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    return () => {
+      if (previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
-    if (file.size > 3 * 1024 * 1024) {
-      showToast("Ukuran gambar maksimal 3 MB", "error");
-      return;
+    setIsCompressing(true);
+    try {
+      const compressed = await compressAdminImage(file, {
+        maxDimension: 1920,
+        maxOutputBytes: 2.5 * 1024 * 1024,
+      });
+      if (previewUrl.startsWith("blob:")) URL.revokeObjectURL(previewUrl);
+      setImageFile(compressed);
+      setPreviewUrl(URL.createObjectURL(compressed));
+      showToast("Gambar banner berhasil dioptimalkan.", "success");
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Gagal memproses gambar.", "error");
+    } finally {
+      setIsCompressing(false);
     }
-
-    setImageFile(file);
-    setPreviewUrl(URL.createObjectURL(file));
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -344,13 +361,13 @@ export default function AdminBanners() {
                   )}
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp"
                     onChange={handleImageChange}
                     className="hidden"
                   />
                 </label>
                 <p className="text-[11px] text-gray-500 mt-2">
-                  Rekomendasi ukuran: 1200 x 400 piksel (16:9, maks. 3 MB)
+                  Rekomendasi 1200 x 400 piksel. JPG/PNG/WebP, maks. 12 MB sebelum kompresi
                 </p>
               </div>
 
@@ -423,7 +440,7 @@ export default function AdminBanners() {
                       <Loader2 className="animate-spin" size={18} /> Menyimpan...
                     </>
                   ) : (
-                    "Simpan"
+                    isCompressing ? "Memproses Gambar..." : "Simpan"
                   )}
                 </button>
               </div>
