@@ -40,9 +40,11 @@ These counts are an inventory snapshot, not proof that a backup has been complet
 ## A. Database logical backup (Windows PowerShell)
 
 Prerequisites:
-- Supabase CLI installed and available as `supabase`.
+- Supabase CLI v4 installed and available as `supabase`; Docker Desktop is installed and running because the CLI runs `pg_dump` in a container.
 - The local project `.env.local` contains a valid server-side `DATABASE_URL`.
 - The database connection must be the Production database. Verify the host/project ref locally before proceeding.
+
+**Important scope:** `supabase db dump` intentionally excludes Supabase-managed schemas such as `auth`, `storage`, and extension schemas. It exports application-owned schema/data and custom roles, not a byte-for-byte clone of the entire Supabase platform. Storage object bytes are backed up separately in section B. Custom policies/triggers on managed schemas must be inventoried separately; auth-managed user records are not included in these three dumps. A complete recovery or provider cutover therefore still needs a separately reviewed plan for any remaining `auth.users` foreign keys and customizations in managed schemas. Do not call this a complete platform backup until that gap is resolved.
 
 From the repository root:
 
@@ -68,13 +70,13 @@ $backupDir = Join-Path $backupRoot "production-$stamp"
 New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
 
 supabase --version
-supabase db dump --db-url "$env:BACKUP_DATABASE_URL" -f (Join-Path $backupDir "roles.sql") --role-only
+supabase db dump --remote="$env:BACKUP_DATABASE_URL" -f (Join-Path $backupDir "roles.sql") --role-only
 if ($LASTEXITCODE -ne 0) { throw "Export roles gagal" }
 
-supabase db dump --db-url "$env:BACKUP_DATABASE_URL" -f (Join-Path $backupDir "schema.sql")
+supabase db dump --remote="$env:BACKUP_DATABASE_URL" -f (Join-Path $backupDir "schema.sql")
 if ($LASTEXITCODE -ne 0) { throw "Export schema gagal" }
 
-supabase db dump --db-url "$env:BACKUP_DATABASE_URL" -f (Join-Path $backupDir "data.sql") --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
+supabase db dump --remote="$env:BACKUP_DATABASE_URL" -f (Join-Path $backupDir "data.sql") --use-copy --data-only -x "storage.buckets_vectors" -x "storage.vector_indexes"
 if ($LASTEXITCODE -ne 0) { throw "Export data gagal" }
 
 Get-ChildItem $backupDir | Select-Object Name, Length
@@ -83,7 +85,7 @@ Get-FileHash (Join-Path $backupDir "schema.sql") -Algorithm SHA256
 Get-FileHash (Join-Path $backupDir "data.sql") -Algorithm SHA256
 ```
 
-Keep `BACKUP_DATABASE_URL` only in the current PowerShell process. Close the terminal after the backup. Do not save it in a script or commit it.
+Keep `BACKUP_DATABASE_URL` only in the current PowerShell process. Close the terminal after the backup. Do not save it in a script or commit it. The current CLI uses `--remote`; older `--db-url`/`--linked` flags have been removed in CLI v4.
 
 ## B. Supabase Storage object backup
 
@@ -142,7 +144,7 @@ Copy the entire timestamped folder to a second, independent location (for exampl
 4. Verify table row counts, key relationships, representative product/banner images, and private payment-proof access.
 5. Record any restore errors and fix the runbook before declaring the backup recoverable.
 
-A successful dump is not a successful backup until a restore test has completed.
+A successful dump is not a successful backup until a restore test has completed. For a self-hosted PostgreSQL restore, review the Supabase-managed schema exclusions and remove/recreate application foreign keys to `auth.users` only as part of a separately tested migration. Supabase's managed `auth` and `storage` internals must not be blindly restored as ordinary schemas.
 
 ## E. Repeat schedule
 
