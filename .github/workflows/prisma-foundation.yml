@@ -91,7 +91,7 @@ jobs:
         run: npx prisma generate
 
       - name: Verify Prisma PostgreSQL runtime connection
-        run: node scripts/check-prisma-runtime.mjs
+        run: node --experimental-strip-types scripts/check-prisma-runtime.mjs
 
       - name: TypeScript check
         run: npx tsc --noEmit
