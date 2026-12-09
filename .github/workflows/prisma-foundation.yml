@@ -12,6 +12,7 @@ on:
       - "prisma.config.ts"
       - "supabase/migrations/**"
       - "lib/**"
+      - "scripts/**"
       - "app/**"
       - "components/**"
       - "proxy.ts"
