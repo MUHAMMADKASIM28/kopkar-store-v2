@@ -8,6 +8,41 @@ import Link from "next/link";
 import LoadingScreen from "@/components/LoadingScreen";
 import { getOrderByNo, uploadPaymentProof } from "@/app/actions/order";
 
+async function compressProofImage(file: File): Promise<File> {
+  const supportedTypes = ["image/jpeg", "image/png", "image/webp"];
+  if (!supportedTypes.includes(file.type)) {
+    throw new Error("Pilih gambar JPG, PNG, atau WebP.");
+  }
+  if (file.size > 12 * 1024 * 1024) {
+    throw new Error("Ukuran foto asli maksimal 12 MB.");
+  }
+
+  const bitmap = await createImageBitmap(file);
+  try {
+    const maxDimension = 1600;
+    const scale = Math.min(1, maxDimension / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Browser tidak dapat memproses gambar.");
+
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", 0.78)
+    );
+    if (!blob) throw new Error("Gagal mengompres foto. Coba pilih gambar lain.");
+
+    const safeName = file.name.replace(/\.[^.]+$/, "") || "bukti-pembayaran";
+    return new File([blob], safeName + ".webp", {
+      type: "image/webp",
+      lastModified: Date.now(),
+    });
+  } finally {
+    bitmap.close();
+  }
+}
+
 function PembayaranContent() {
   const params = useParams();
    const router = useRouter();
@@ -51,11 +86,13 @@ function PembayaranContent() {
   const handleUpload = async () => {
     if (uploading || !orderNo || !user?.id) return;
     if (!proofFile) return showToast("Pilih foto bukti terlebih dahulu", "error");
-    if (proofFile.size > 3 * 1024 * 1024) return showToast("Maksimal ukuran file 3MB", "error");
-
     setUploading(true);
     try {
-      const res = await uploadPaymentProof(orderNo, user.id, proofFile);
+      const optimizedFile = await compressProofImage(proofFile);
+      if (optimizedFile.size > 4 * 1024 * 1024) {
+        throw new Error("Foto masih terlalu besar setelah dikompres. Pilih foto dengan resolusi lebih rendah.");
+      }
+      const res = await uploadPaymentProof(orderNo, user.id, optimizedFile);
       if (res.error) throw new Error(res.error);
 
       showToast("Bukti pembayaran berhasil diunggah!", "success");
@@ -140,7 +177,21 @@ function PembayaranContent() {
                 <div className="flex flex-col gap-3">
                   <label className={`cursor-pointer font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors w-full border-2 border-dashed ${proofFile ? "border-orange-500 bg-white text-orange-600" : "border-gray-300 bg-white text-gray-600 hover:bg-gray-50"}`}>
                     {proofFile ? <><CheckCircle2 size={18} /> {proofFile.name}</> : <><UploadCloud size={18} /> Pilih Foto Bukti</>}
-                    <input type="file" accept="image/*" className="hidden" onChange={(e) => { const file = e.target.files?.[0]; if (file) setProofFile(file); }} />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+                        showToast("Pilih gambar JPG, PNG, atau WebP.", "error");
+                        e.target.value = "";
+                        return;
+                      }
+                      if (file.size > 12 * 1024 * 1024) {
+                        showToast("Ukuran foto asli maksimal 12 MB.", "error");
+                        e.target.value = "";
+                        return;
+                      }
+                      setProofFile(file);
+                    }} />
                   </label>
 
                   {proofFile && (
