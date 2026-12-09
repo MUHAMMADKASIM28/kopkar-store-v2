@@ -63,4 +63,78 @@ BEGIN
 END;
 $$;
 
+
+-- A fulfillment-status transition must be audited with the current actor.
+SELECT set_config('app.actor', 'admin:audit-ci-test', true);
+UPDATE public.orders
+SET fulfillment_status = 'processing'
+WHERE order_no = 'AUDIT-CI-ORDER-STATUS';
+
+DO $
+BEGIN
+  IF (SELECT count(*) FROM public.order_status_log
+      WHERE order_no = 'AUDIT-CI-ORDER-STATUS') <> 4 THEN
+    RAISE EXCEPTION 'Expected fulfillment transition to add one audit row';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.order_status_log
+    WHERE order_no = 'AUDIT-CI-ORDER-STATUS'
+      AND field = 'fulfillment_status'
+      AND old_value = 'pending'
+      AND new_value = 'processing'
+      AND changed_by = 'admin:audit-ci-test'
+  ) THEN
+    RAISE EXCEPTION 'Fulfillment transition or admin actor was not recorded';
+  END IF;
+END;
+$;
+
+-- If writing the audit row fails, the order update must roll back too.
+CREATE FUNCTION pg_temp.reject_order_audit_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+AS $
+BEGIN
+  RAISE EXCEPTION 'Intentional audit failure for rollback test';
+END;
+$;
+
+CREATE TRIGGER audit_ci_force_log_failure
+BEFORE INSERT ON public.order_status_log
+FOR EACH ROW
+WHEN (NEW.order_no = 'AUDIT-CI-ORDER-STATUS')
+EXECUTE FUNCTION pg_temp.reject_order_audit_insert();
+
+DO $
+BEGIN
+  BEGIN
+    UPDATE public.orders
+    SET fulfillment_status = 'cancelled'
+    WHERE order_no = 'AUDIT-CI-ORDER-STATUS';
+    RAISE EXCEPTION 'Expected audit failure did not occur';
+  EXCEPTION
+    WHEN OTHERS THEN
+      IF SQLERRM = 'Expected audit failure did not occur' THEN
+        RAISE;
+      END IF;
+  END;
+END;
+$;
+
+DO $
+BEGIN
+  IF (SELECT fulfillment_status FROM public.orders
+      WHERE order_no = 'AUDIT-CI-ORDER-STATUS') <> 'processing' THEN
+    RAISE EXCEPTION 'Order update was not rolled back after audit failure';
+  END IF;
+  IF (SELECT count(*) FROM public.order_status_log
+      WHERE order_no = 'AUDIT-CI-ORDER-STATUS') <> 4 THEN
+    RAISE EXCEPTION 'Failed audit attempt left an unexpected audit row';
+  END IF;
+END;
+$;
+
+DROP TRIGGER audit_ci_force_log_failure ON public.order_status_log;
+DROP FUNCTION pg_temp.reject_order_audit_insert();
+
 ROLLBACK;
