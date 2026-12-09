@@ -1,7 +1,8 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "@/context/AuthContext";
+import { getAdminPendingReviewCount } from "@/app/actions/admin-orders";
 import { useRouter, usePathname } from "next/navigation";
 import {
   LayoutDashboard,
@@ -34,6 +35,26 @@ export default function AdminSidebar({
   const router = useRouter();
   const pathname = usePathname();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [pendingReviewCount, setPendingReviewCount] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const refreshCount = async () => {
+      try {
+        const result = await getAdminPendingReviewCount();
+        if (active && result.success) setPendingReviewCount(result.count);
+      } catch (error) {
+        console.error("Gagal memperbarui badge pesanan:", error);
+      }
+    };
+
+    void refreshCount();
+    const timer = window.setInterval(() => { void refreshCount(); }, 30000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const handleLogout = async () => {
     if (loggingOut) return;
@@ -110,7 +131,15 @@ export default function AdminSidebar({
                     size={20}
                     className={isActive ? "text-white" : "text-green-300"}
                   />
-                  {item.name}
+                  <span className="flex-1">{item.name}</span>
+                  {item.path === "/admin/pesanan" && pendingReviewCount > 0 && (
+                    <span
+                      className="min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums"
+                      aria-label={`${pendingReviewCount} pesanan perlu ditinjau`}
+                    >
+                      {pendingReviewCount > 99 ? "99+" : pendingReviewCount}
+                    </span>
+                  )}
                 </Link>
               );
             })}
