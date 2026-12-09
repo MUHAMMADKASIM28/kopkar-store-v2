@@ -31,7 +31,8 @@ model AdminCredentials {
 }
 
 model AdminLoginAttempt {
-  id          BigInt   @id
+  // admin_login_attempts.id is GENERATED ALWAYS AS IDENTITY in the SQL migration.
+  id          BigInt   @id @default(autoincrement())
   email       String
   ipAddress   String?  @map("ip_address") @db.Inet
   success     Boolean  @default(false)
