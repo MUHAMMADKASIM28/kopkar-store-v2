@@ -90,7 +90,9 @@ END;
 $;
 
 -- If writing the audit row fails, the order update must roll back too.
-CREATE FUNCTION pg_temp.reject_order_audit_insert()
+CREATE SCHEMA audit_ci;
+
+CREATE FUNCTION audit_ci.reject_order_audit_insert()
 RETURNS trigger
 LANGUAGE plpgsql
 AS $
@@ -103,7 +105,7 @@ CREATE TRIGGER audit_ci_force_log_failure
 BEFORE INSERT ON public.order_status_log
 FOR EACH ROW
 WHEN (NEW.order_no = 'AUDIT-CI-ORDER-STATUS')
-EXECUTE FUNCTION pg_temp.reject_order_audit_insert();
+EXECUTE FUNCTION audit_ci.reject_order_audit_insert();
 
 DO $
 BEGIN
@@ -135,6 +137,6 @@ END;
 $;
 
 DROP TRIGGER audit_ci_force_log_failure ON public.order_status_log;
-DROP FUNCTION pg_temp.reject_order_audit_insert();
+DROP SCHEMA audit_ci CASCADE;
 
 ROLLBACK;
