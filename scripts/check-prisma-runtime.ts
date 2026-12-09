@@ -11,7 +11,7 @@ const adapter = new PrismaPg({ connectionString, max: 1, connectionTimeoutMillis
 const prisma = new PrismaClient({ adapter });
 
 try {
-  const result = await prisma.$queryRaw<{ ok: number }[]>\`SELECT 1::int AS ok\`;
+  const result = await prisma.$queryRaw<{ ok: number }[]>`SELECT 1::int AS ok`;
   if (result[0]?.ok !== 1) {
     throw new Error("Prisma PostgreSQL runtime smoke test returned an unexpected result.");
   }
