@@ -99,6 +99,20 @@ function PesananContent() {
     return matchSearch;
   });
 
+  const getFilterCount = (filter: string) => orders.filter((o) => {
+    if (filter === "Menunggu Bayar") return o.fulfillment_status !== "cancelled" && (o.payment_status === "unpaid" || o.payment_status === "pending_verification");
+    if (filter === "Diproses") return o.fulfillment_status === "pending" || o.fulfillment_status === "processing";
+    if (filter === "Dikirim") return o.fulfillment_status === "shipped" || o.fulfillment_status === "delivery";
+    if (filter === "Selesai") return o.fulfillment_status === "completed";
+    if (filter === "Dibatalkan") return o.fulfillment_status === "cancelled";
+    return true;
+  }).filter((o) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return String(o.order_no || "").toLowerCase().includes(q) ||
+      (o.order_items || []).some((item: any) => String(item.product_name || "").toLowerCase().includes(q));
+  }).length;
+
   const getMainStatusLabel = (order: any) => {
     if (order.fulfillment_status === "cancelled") return "Dibatalkan";
     if (order.payment_status === "unpaid" && (order.payment_method === "qris" || order.payment_method === "kopocket")) return "Menunggu Pembayaran";
@@ -149,7 +163,10 @@ function PesananContent() {
         <div className="flex items-center gap-1 overflow-x-auto pb-1 scrollbar-none border-t border-gray-100 pt-4">
           {["Semua", "Menunggu Bayar", "Diproses", "Dikirim", "Selesai", "Dibatalkan"].map((filter) => (
             <button key={filter} type="button" onClick={() => setActiveFilter(filter)} className={`px-4 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${activeFilter === filter ? "bg-[#0d631b] text-white shadow-md" : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"}`}>
-              {filter}
+              <span>{filter}</span>
+              <span className={`min-w-5 h-5 px-1.5 rounded-full text-[10px] font-extrabold inline-flex items-center justify-center ${activeFilter === filter ? "bg-white/20 text-white" : "bg-gray-100 text-gray-600"}`}>
+                {getFilterCount(filter)}
+              </span>
             </button>
           ))}
         </div>
