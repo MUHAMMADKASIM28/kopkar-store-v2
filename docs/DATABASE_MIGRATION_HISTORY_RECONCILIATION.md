@@ -157,3 +157,15 @@ behavior. The example `DATABASE_URL` currently uses the PostgreSQL `postgres` us
 commercial rollout, use a dedicated least-privilege application role and verify its
 required schema/function grants on staging. No Production grants were changed during this
 audit.
+## Disposable PostgreSQL smoke test added to CI
+
+The Prisma foundation workflow now starts an ephemeral PostgreSQL 16 service for each
+validation run, applies the current Prisma schema to that disposable database with
+`prisma db push`, and executes a parameterized Prisma Client runtime query through
+`@prisma/adapter-pg`. This exercises schema application and an actual client connection
+without touching Supabase Production.
+
+This smoke test is intentionally not described as a migration-history test: it applies
+the current Prisma model snapshot, not the historical Supabase SQL migration sequence.
+It also does not validate application transaction behavior or the production runtime
+role's least-privilege grants. Those require a reviewed staging setup.
