@@ -20,7 +20,7 @@ export default function CustomerLayoutClient({
     }
   }, [user, isLoading, isLoggingOut, router]);
 
-  if (isLoggingOut || isLoading || user?.role === "admin") {
+  if (isLoggingOut || user?.role === "admin") {
     const loadingText = isLoggingOut
       ? "Sedang mengeluarkan Anda..."
       : "Mengalihkan ke Portal Admin...";
