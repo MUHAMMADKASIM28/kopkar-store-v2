@@ -124,3 +124,36 @@ available through this repository inspection. Do not fabricate replacement histo
 migrations from their names. If originals cannot be recovered, treat a fresh baseline
 as a separately reviewed snapshot, not as a reconstruction of the original migration
 history.
+## Live catalog cross-check for the eight unavailable migration bodies
+
+A second read-only catalog inspection was performed after the repository source search.
+It confirms several current-state effects associated with the missing migration names.
+This is evidence of the current live state only; it is not proof that the historical SQL
+bodies or their exact order have been recovered.
+
+| Missing migration | Current catalog evidence | Assessment |
+|---|---|---|
+| broadcast_order_change_notifications | `public.notify_order_realtime_change()` exists as SECURITY DEFINER; enabled trigger `orders_realtime_notify` is attached to `public.orders`. | Current notification trigger/function exists. |
+| make_order_change_broadcast_public | Same notification trigger/function is present. | The intermediate public-broadcast state cannot be inferred from today's catalog. |
+| restore_public_order_change_broadcast | Same notification trigger/function is present. | Current end state exists; original intermediate change is not recoverable from catalog. |
+| tighten_internal_rpc_and_trigger_privileges | Sensitive admin/order RPCs inspected are executable by `service_role` and `postgres`, not `anon` or `authenticated`; notification trigger function has the same restricted execute grants. | Sampled current grants match the intended restriction; full grant inventory is still needed for a complete baseline. |
+| harden_admin_definer_search_paths | Sampled SECURITY DEFINER functions have an empty pinned search path or an explicit `public` path; `anon`, `authenticated`, `kopkar_app`, and `service_role` do not have CREATE on `public`, `private`, or `extensions`. | Search-path hardening is visible on sampled functions; verify every SECURITY DEFINER routine in the final baseline. |
+| move_admin_auth_function_to_private_schema | `private.is_admin_user()` exists; the users policies call it. A legacy `public.is_admin()` still exists but is only executable by `service_role` and `postgres`. | Current private-schema function placement is confirmed. |
+| consolidate_users_select_rls_policies | `public.users` currently has one SELECT policy (`users_select_self_or_admin`) plus separate INSERT, UPDATE, DELETE policies and a `kopkar_app_server_access` policy. | One SELECT policy is present; current policy set is consolidated at the catalog level. |
+| grant_extensions_schema_usage_to_kopkar_app | `has_schema_privilege('kopkar_app','extensions','USAGE')` returns true. | Current grant is confirmed. |
+
+The Supabase security advisor also reports leaked-password protection disabled for Supabase
+Auth. This is an account-level Auth hardening item, not a Prisma schema discrepancy; track
+it separately before a public commercial launch. The performance advisor reports three
+unused indexes; do not drop them solely on that basis without workload review.
+
+## Prisma runtime boundary
+
+The repository's current application code has not yet switched feature actions to Prisma;
+`lib/db/prisma.ts` describes Prisma as infrastructure-only until each service is migrated
+and tested. The CI workflow validates/generates Prisma Client and builds the app, but it
+does not prove a live Prisma connection, least-privilege runtime role, or transaction
+behavior. The example `DATABASE_URL` currently uses the PostgreSQL `postgres` user; before
+commercial rollout, use a dedicated least-privilege application role and verify its
+required schema/function grants on staging. No Production grants were changed during this
+audit.
