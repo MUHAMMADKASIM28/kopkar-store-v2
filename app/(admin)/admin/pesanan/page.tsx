@@ -172,7 +172,7 @@ export default function AdminPesananPage() {
   const isStoreOrder = (o: any) => o.fulfillment_type === "store" || String(o.order_no || "").startsWith("ORD-OFF");
 
   // STATISTIK & FILTER TAB
-  const needConfirmCount = orders.filter(o => o.fulfillment_status === "pending" || o.payment_status === "pending_verification").length;
+  const needConfirmCount = orders.filter(o => o.fulfillment_status !== "cancelled" && (o.fulfillment_status === "pending" || o.payment_status === "pending_verification")).length;
   const preparingCount = orders.filter(o => o.fulfillment_status === "processing").length;
   const deliveryCount = orders.filter(o => o.fulfillment_status === "shipped").length;
   const completedCount = orders.filter(o => o.fulfillment_status === "completed").length;
@@ -180,7 +180,7 @@ export default function AdminPesananPage() {
 
   const filteredOrders = orders.filter((o) => {
     if (activeTab === "need_confirm") {
-      if (o.fulfillment_status !== "pending" && o.payment_status !== "pending_verification") return false;
+      if (o.fulfillment_status === "cancelled" || (o.fulfillment_status !== "pending" && o.payment_status !== "pending_verification")) return false;
     } else if (activeTab === "preparing") {
       if (o.fulfillment_status !== "processing") return false;
     } else if (activeTab === "out_for_delivery") {
