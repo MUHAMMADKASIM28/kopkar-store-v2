@@ -111,3 +111,16 @@ The nine products without movement rows may be legacy/imported opening balances.
 ## Conclusion
 
 The inspected privileged RPCs are not directly executable by `anon` or `authenticated`; they are restricted to `service_role` and postgres. Current app paths use Prisma transactions rather than those RPCs. The main follow-up risks are stale privileged RPCs with older semantics, inconsistent search_path conventions in some functions, and the absence of demonstrated writes to `order_status_log`. Production remains unchanged.
+
+## 9. Offline store-sale lock ordering follow-up
+
+A code review of `recordAdminStoreSale` found that the action originally acquired product row locks in the order supplied by the browser. Two concurrent offline sales containing the same products in opposite order could therefore contend in opposite lock order and increase deadlock risk. Duplicate product IDs were also processed as separate lines.
+
+The audit branch now normalizes offline-sale items before entering the transaction:
+- Duplicate product IDs are aggregated.
+- Product IDs are sorted lexicographically before the transaction acquires row locks.
+- The aggregated quantity for one product is capped at 100,000 units.
+- The same normalized item list is used for product validation, order-item snapshots, stock decrement, and stock movement records.
+
+This is a preventive lock-ordering improvement, not proof that all transaction races are eliminated. The PostgreSQL disposable CI workflow validates schema/runtime/build but does not yet execute concurrent business-action integration tests. Add staging/disposable integration tests for two simultaneous sales with overlapping products in reverse input order, plus checkout-versus-sale and cancellation-versus-sale contention.
+
