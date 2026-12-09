@@ -129,7 +129,7 @@ export async function uploadPaymentProof(
 
   try {
     const updated = await prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
       const result = await tx.order.updateMany({
         where: {
           orderNo: safeOrderNo, memberId: session.memberId,
@@ -167,7 +167,7 @@ export async function cancelOrder(orderNo: string, _untrustedMemberId?: string) 
 
   try {
     await prisma.$transaction(async tx => {
-      await tx.$executeRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
+      await tx.$queryRaw`SELECT set_config('app.actor', ${'member:' + session.memberId}, true)`
       await tx.$queryRaw`SELECT order_no FROM public.orders
         WHERE order_no = ${safeOrderNo} AND member_id = ${session.memberId}::uuid FOR UPDATE`
       const order = await tx.order.findFirst({
