@@ -56,3 +56,33 @@ is installed in `public`.
 - The full application SQL-function inventory (authentication rate limiting,
   checkout, admin order operations, manual sales, and stock operations) still
   needs a portability review before this baseline is considered complete.
+
+
+## Runtime database role
+
+Use two separate credentials:
+
+- **Database owner/deployer**: used only for provisioning, Prisma schema deployment,
+  and applying the SQL baseline.
+- **Application runtime role**: used by Vercel through `DATABASE_URL`; never a
+  superuser and never used to run schema changes.
+
+After provisioning the schema as the database owner, create a dedicated login
+role and set its password interactively (or through your hosting provider's
+secret manager; never commit it):
+
+```sql
+CREATE ROLE kopkar_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
+GRANT CONNECT ON DATABASE kopkar_store TO kopkar_app;
+GRANT USAGE ON SCHEMA public, extensions TO kopkar_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kopkar_app;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kopkar_app;
+GRANT EXECUTE ON FUNCTION extensions.crypt(text, text) TO kopkar_app;
+GRANT EXECUTE ON FUNCTION extensions.gen_salt(text, integer) TO kopkar_app;
+```
+
+Run the grants after Prisma and the SQL baseline have created the objects. If a
+different owner role will create future tables, configure that owner's default
+privileges to grant the same required table/sequence access to `kopkar_app`.
+Do not grant schema creation, role management, or database ownership to the
+runtime account. Keep the owner/deployer URL out of Vercel runtime variables.
