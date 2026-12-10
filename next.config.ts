@@ -76,7 +76,7 @@ for (const value of [
         protocol: "https",
         hostname: url.hostname,
         ...(url.port ? { port: url.port } : {}),
-        pathname: `${url.pathname.replace(/\\/$/, "")}/**`,
+        pathname: `${url.pathname.replace(/\/$/, "")}/**`,
       });
     }
   } catch {
