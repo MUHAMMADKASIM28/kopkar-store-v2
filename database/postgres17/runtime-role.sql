@@ -10,7 +10,11 @@ BEGIN
 END;
 $role$;
 
-GRANT CONNECT ON DATABASE CURRENT_DATABASE TO kopkar_app;
+DO $database_grant$
+BEGIN
+  EXECUTE format('GRANT CONNECT ON DATABASE %I TO kopkar_app', current_database());
+END;
+$database_grant$;
 GRANT USAGE ON SCHEMA public, extensions TO kopkar_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kopkar_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kopkar_app;
