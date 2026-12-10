@@ -170,4 +170,45 @@ BEGIN
 END;
 $identity$;
 
+
+-- Fresh-install checks must include all business constraints and pgcrypto.
+DO $baseline$
+DECLARE
+  v_constraint_count integer;
+  v_hash text;
+BEGIN
+  SELECT count(*) INTO v_constraint_count
+    FROM pg_constraint
+   WHERE conrelid IN (
+     'public.products'::regclass,
+     'public.discounts'::regclass,
+     'public.orders'::regclass,
+     'public.order_items'::regclass
+   )
+     AND conname IN (
+       'products_price_nonnegative_check',
+       'products_stock_nonnegative_check',
+       'discounts_type_check',
+       'discounts_value_check',
+       'discounts_scope_check',
+       'discounts_date_range_check',
+       'orders_fulfillment_type_check',
+       'orders_payment_method_check',
+       'orders_payment_status_check',
+       'orders_fulfillment_status_check',
+       'orders_amounts_nonnegative_check',
+       'order_items_amounts_check'
+     );
+
+  IF v_constraint_count <> 12 THEN
+    RAISE EXCEPTION 'Expected 12 portable business constraints, found %', v_constraint_count;
+  END IF;
+
+  v_hash := extensions.crypt('ci-password-check', extensions.gen_salt('bf', 4));
+  IF v_hash IS NULL OR extensions.crypt('ci-password-check', v_hash) <> v_hash THEN
+    RAISE EXCEPTION 'pgcrypto bcrypt verification is not available';
+  END IF;
+END;
+$baseline$;
+
 ROLLBACK;
