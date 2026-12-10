@@ -5,6 +5,7 @@ on:
     branches:
       - refactor/prisma-s3-foundation
       - audit/commercial-readiness-fixes
+      - release/supabase-hosted-standalone-app
     paths:
       - "package.json"
       - "package-lock.json"
@@ -24,6 +25,7 @@ on:
     branches:
       - refactor/prisma-s3-foundation
       - audit/commercial-readiness-fixes
+      - release/supabase-hosted-standalone-app
     paths:
       - "package.json"
       - "package-lock.json"
@@ -49,7 +51,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       postgres:
-        image: postgres:16
+        image: postgres:17
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -88,7 +90,7 @@ jobs:
       - name: Apply Prisma schema to disposable PostgreSQL
         run: npx prisma db push
 
-      - name: Verify order status audit trigger, actor attribution, and rollback on disposable PostgreSQL (SQL delimiter fix)
+      - name: Verify order status audit trigger, actor attribution, and rollback on disposable PostgreSQL
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "CREATE ROLE anon NOLOGIN; CREATE ROLE authenticated NOLOGIN;"
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f supabase/migrations/20261209050000_order_status_audit_log.sql
