@@ -17,7 +17,7 @@ BEGIN
     RAISE EXCEPTION 'Runtime role cannot use extensions schema';
   END IF;
 
-  IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole
+  IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR rolinherit
         FROM pg_roles WHERE rolname = current_user) THEN
     RAISE EXCEPTION 'Runtime role has excessive database privileges';
   END IF;
