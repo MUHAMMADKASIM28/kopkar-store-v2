@@ -31,3 +31,18 @@ KOPKAR_JWT_SECRET=PASTE_A_NEW_RANDOM_SECRET_HERE
 - Existing UUID-shaped Customer sessions remain temporarily supported until they expire or are replaced by a new login.
 - Admin idle timeout remains 15 minutes; absolute lifetime remains 12 hours.
 - Customer idle timeout remains 30 minutes; absolute lifetime remains 30 days.
+
+
+## Reverse proxy and login rate limiting
+
+The customer and admin login actions use both account-based and IP-based
+rate limits. When self-hosting, do not expose the Next.js application port
+directly to the public internet. Put it behind a trusted HTTPS reverse proxy
+such as Caddy or Nginx, configure the proxy to overwrite `X-Real-IP` with the
+actual client address, and discard any client-supplied `X-Real-IP` or
+`X-Forwarded-For` values before forwarding the request. The application
+prefers `X-Real-IP`; an untrusted proxy header would let clients rotate
+spoofed addresses and weaken the IP-based limit.
+
+Keep the app port reachable only from the reverse proxy, and terminate TLS at
+that proxy or at an equivalent trusted ingress.
