@@ -28,7 +28,7 @@ export function isTrustedStorageUrl(value: string): boolean {
         !candidate.username && !candidate.password &&
         !candidate.search && !candidate.hash &&
         candidate.origin === base.origin &&
-        candidate.pathname.startsWith(base.pathname.replace(/\\/$/, '') + '/')
+        candidate.pathname.startsWith(base.pathname.replace(/\/$/, '') + '/')
       ) return true
     } catch {
       // Ignore malformed optional provider configuration.
@@ -84,7 +84,7 @@ function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
     try {
       const base = new URL(publicBase)
       const candidate = new URL(value)
-      const basePath = base.pathname.replace(/\\/$/, '')
+      const basePath = base.pathname.replace(/\/$/, '')
       if (
         base.protocol === 'https:' &&
         candidate.protocol === 'https:' &&
@@ -104,7 +104,7 @@ function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
   }
 
   // New database references contain only bucket-relative object keys.
-  if (/^https?:\\/\\//i.test(value)) return null
+  if (/^https?:\/\//i.test(value)) return null
   return isSafeObjectKey(value) ? value : null
 }
 
