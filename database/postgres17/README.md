@@ -25,7 +25,11 @@ the relational schema. It is intended for a **new, empty PostgreSQL 17 database*
    connection. It provisions `pgcrypto` in the `extensions` schema, applies
    business constraints, and installs portable triggers for verified member
    identity snapshots and order status history.
-6. Run the validation checks in the GitHub Actions workflow.
+6. Run `database/postgres17/runtime-role.sql` as the same deployment owner,
+   then set the `kopkar_app` password interactively with `psql`'s `\\password`
+   command. Use the `kopkar_app` connection string for Vercel's runtime
+   `DATABASE_URL`; keep the owner/deployer URL out of application runtime.
+7. Run the validation checks in the GitHub Actions workflow.
 
 Prisma is the source of truth for tables, columns, foreign keys, and indexes
 represented in `prisma/schema.prisma`. The SQL supplement is the source of
@@ -67,22 +71,13 @@ Use two separate credentials:
 - **Application runtime role**: used by Vercel through `DATABASE_URL`; never a
   superuser and never used to run schema changes.
 
-After provisioning the schema as the database owner, create a dedicated login
-role and set its password interactively (or through your hosting provider's
-secret manager; never commit it):
+The `database/postgres17/runtime-role.sql` script creates the dedicated
+`kopkar_app` login, grants only application table/sequence access and the
+required `pgcrypto` functions, and configures default privileges for future
+objects created by the same deployment owner. Set its password out-of-band
+using `psql`'s `\\password kopkar_app` command (or your provider's secret
+manager); never put it in Git. Use this role's connection string for Vercel's
+runtime `DATABASE_URL`.
 
-```sql
-CREATE ROLE kopkar_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT;
-GRANT CONNECT ON DATABASE kopkar_store TO kopkar_app;
-GRANT USAGE ON SCHEMA public, extensions TO kopkar_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kopkar_app;
-GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kopkar_app;
-GRANT EXECUTE ON FUNCTION extensions.crypt(text, text) TO kopkar_app;
-GRANT EXECUTE ON FUNCTION extensions.gen_salt(text, integer) TO kopkar_app;
-```
-
-Run the grants after Prisma and the SQL baseline have created the objects. If a
-different owner role will create future tables, configure that owner's default
-privileges to grant the same required table/sequence access to `kopkar_app`.
 Do not grant schema creation, role management, or database ownership to the
 runtime account. Keep the owner/deployer URL out of Vercel runtime variables.
