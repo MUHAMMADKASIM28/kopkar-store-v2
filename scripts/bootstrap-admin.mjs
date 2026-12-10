@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { Pool } from 'pg'
+import dotenv from 'dotenv'
+
+dotenv.config({ path: '.env.local' })
+dotenv.config()
 
 const databaseUrl = process.env.DATABASE_URL
 const email = String(process.env.BOOTSTRAP_ADMIN_EMAIL || '').trim().toLowerCase()
