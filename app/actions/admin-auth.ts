@@ -2,7 +2,7 @@
 
 import { prisma } from '@/lib/db/prisma'
 import { createAdminSession, getAdminSession, revokeAdminSession } from '@/lib/auth/admin-session'
-import { headers, cookies } from 'next/headers'
+import { headers } from 'next/headers'
 import { isIP } from 'node:net'
 
 export async function loginAdmin(email: string, password: string) {
@@ -80,12 +80,6 @@ export async function loginAdmin(email: string, password: string) {
 
 export async function logoutAdmin() {
   await revokeAdminSession()
-  const cookieStore = await cookies()
-  for (const cookie of cookieStore.getAll()) {
-    if (cookie.name.startsWith('sb-') && cookie.name.includes('-auth-token')) {
-      cookieStore.delete(cookie.name)
-    }
-  }
   return { success: true }
 }
 
