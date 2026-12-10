@@ -28,7 +28,7 @@ KOPKAR_JWT_SECRET=PASTE_A_NEW_RANDOM_SECRET_HERE
 - Existing Admin bcrypt password hashes are copied into the server-only `admin_credentials` table. The existing Admin passwords remain usable after the secret is configured.
 - New Admin accounts are created without Supabase Auth.
 - Customer login issues a signed JWT and stores only its SHA-256 digest in the existing server-only `sessions` table.
-- Existing UUID-shaped Customer sessions remain temporarily supported until they expire or are replaced by a new login.
+- Customer sessions require signed application JWTs; legacy raw UUID cookies are not accepted.
 - Admin idle timeout remains 15 minutes; absolute lifetime remains 12 hours.
 - Customer idle timeout remains 30 minutes; absolute lifetime remains 30 days.
 
@@ -46,3 +46,23 @@ spoofed addresses and weaken the IP-based limit.
 
 Keep the app port reachable only from the reverse proxy, and terminate TLS at
 that proxy or at an equivalent trusted ingress.
+
+
+## Create the first administrator on a fresh database
+
+A fresh standalone database has no administrator account. After applying the
+Prisma schema and PostgreSQL baseline, create the first admin exactly once:
+
+1. Set `DATABASE_URL` to the dedicated `kopkar_app` runtime connection.
+2. Set `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME`, and
+   `BOOTSTRAP_ADMIN_PASSWORD` in the terminal environment. Use a unique
+   password of at least 16 characters.
+3. Run `npm run admin:bootstrap`.
+4. Remove the three temporary bootstrap variables immediately after success.
+
+The script takes a transaction-scoped advisory lock, refuses to run if any
+admin already exists, checks email uniqueness case-insensitively, and inserts
+the user and bcrypt password hash atomically. It never prints the password.
+Do not add bootstrap credentials to `.env.example`, Git, Vercel variables, or
+the application runtime configuration. Use the normal authenticated admin
+management screen for any subsequent accounts.
