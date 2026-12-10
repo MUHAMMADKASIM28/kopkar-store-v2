@@ -11,30 +11,9 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 export type StorageBucket = 'products' | 'banners' | 'payment-proofs'
 type UploadOptions = { contentType: string; cacheControl?: string }
 
-// Only accept public object URLs that belong to a configured bucket prefix.
-// URLs are normalized back to bucket-relative keys before being stored or used.
-export function isTrustedStorageUrl(value: string): boolean {
-  for (const configured of [
-    process.env.S3_PUBLIC_URL_PRODUCTS,
-    process.env.S3_PUBLIC_URL_BANNERS,
-  ]) {
-    if (!configured) continue
-    try {
-      const base = new URL(configured)
-      const candidate = new URL(value)
-      if (
-        base.protocol === 'https:' &&
-        candidate.protocol === 'https:' &&
-        !candidate.username && !candidate.password &&
-        !candidate.search && !candidate.hash &&
-        candidate.origin === base.origin &&
-        candidate.pathname.startsWith(base.pathname.replace(/\/$/, '') + '/')
-      ) return true
-    } catch {
-      // Ignore malformed optional provider configuration.
-    }
-  }
-  return false
+// Accept only public URLs that resolve to an object key inside the requested bucket.
+export function isTrustedStorageUrl(value: string, bucket: StorageBucket): boolean {
+  return /^https:\/\//i.test(value) && s3ObjectKey(bucket, value) !== null
 }
 
 let s3Client: S3Client | null = null
