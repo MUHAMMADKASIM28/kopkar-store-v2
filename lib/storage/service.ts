@@ -108,7 +108,7 @@ export async function uploadStorageObject(
   file: File,
   options: UploadOptions,
 ): Promise<{ key: string; url: string | null }> {
-  const normalizedKey = key.replace(/^\/+/, '')
+  const normalizedKey = key
   if (!isSafeObjectKey(normalizedKey)) {
     throw new Error('Object key Storage tidak valid.')
   }
