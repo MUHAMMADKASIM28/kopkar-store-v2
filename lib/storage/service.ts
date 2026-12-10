@@ -148,9 +148,18 @@ export async function uploadStorageObject(
       $response?: {
         statusCode?: number
         headers?: Record<string, string | undefined>
+        body?: { transformToString?: () => Promise<string> }
       }
     }
     const headers = details.$response?.headers || {}
+    let responseBodyPreview: string | null = null
+    try {
+      // The SDK error response body contains the upstream JSON/XML reason for
+      // failures such as HTTP 404. Read only the response, never the upload body.
+      responseBodyPreview = (await details.$response?.body?.transformToString?.())?.slice(0, 1000) ?? null
+    } catch {
+      responseBodyPreview = 'Unable to read response body'
+    }
     let endpointHost: string | null = null
     try {
       endpointHost = process.env.S3_ENDPOINT
@@ -174,6 +183,7 @@ export async function uploadStorageObject(
       responseServer: headers.server ?? null,
       responseContentType: headers['content-type'] ?? null,
       responseBucketRegion: headers['x-amz-bucket-region'] ?? null,
+      responseBodyPreview,
       errorName: details.name ?? 'UnknownError',
       errorMessage: details.message ?? 'No error message',
     })
