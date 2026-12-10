@@ -29,8 +29,10 @@ function createPrismaClient(): PrismaClient {
 /**
  * Shared Prisma Client singleton.
  *
- * This module is infrastructure only. Existing application actions are not
- * switched to Prisma until their repository/service replacements are tested.
+ * Application data access uses Prisma against PostgreSQL. The database provider
+ * is configured only through DATABASE_URL and may currently be Supabase
+ * PostgreSQL; moving to another PostgreSQL host does not require changing
+ * application queries.
  */
 export const prisma =
   globalForPrisma.prisma ?? createPrismaClient();
