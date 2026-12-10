@@ -39,12 +39,11 @@ export async function logoutUser() {
   const cookieStore = await cookies()
   const token = cookieStore.get('customer_session')?.value
   if (token) {
-    const claims = token.split('.').length === 3
-    const sessionToken = claims ? createHash('sha256').update(token).digest('hex') : token
+    const sessionToken = createHash('sha256').update(token).digest('hex')
     await prisma.session.deleteMany({ where: { token: sessionToken } })
   }
   for (const cookie of cookieStore.getAll()) {
-    if (cookie.name === 'customer_session' || cookie.name.startsWith('sb-')) {
+    if (cookie.name === 'customer_session') {
       cookieStore.delete(cookie.name)
     }
   }
