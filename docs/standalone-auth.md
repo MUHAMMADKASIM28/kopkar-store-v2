@@ -23,7 +23,7 @@ KOPKAR_JWT_SECRET=PASTE_A_NEW_RANDOM_SECRET_HERE
 - Every running instance must use the same value so sessions work across instances.
 - Rotating this value invalidates all currently issued Admin and Customer JWTs; users must log in again.
 
-## Authentication migration
+## Authentication model
 
 - Admin passwords are stored as bcrypt hashes in the server-only `admin_credentials` table; plaintext passwords are never stored.
 - New Admin accounts are created without Supabase Auth.
@@ -63,6 +63,19 @@ Prisma schema and PostgreSQL baseline, create the first admin exactly once:
 The script takes a transaction-scoped advisory lock, refuses to run if any
 admin already exists, checks email uniqueness case-insensitively, and inserts
 the user and bcrypt password hash atomically. It never prints the password.
+
+For Windows PowerShell, the password can be entered without echoing it:
+
+```powershell
+$env:BOOTSTRAP_ADMIN_EMAIL = "admin@example.com"
+$env:BOOTSTRAP_ADMIN_NAME = "Administrator"
+$securePassword = Read-Host "Password admin (minimal 16 karakter)" -AsSecureString
+$env:BOOTSTRAP_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new("", $securePassword).Password
+npm run admin:bootstrap
+Remove-Item Env:BOOTSTRAP_ADMIN_EMAIL, Env:BOOTSTRAP_ADMIN_NAME, Env:BOOTSTRAP_ADMIN_PASSWORD
+Remove-Variable securePassword
+```
+
 Do not add bootstrap credentials to `.env.example`, Git, Vercel variables, or
 the application runtime configuration. Use the normal authenticated admin
 management screen for any subsequent accounts.
