@@ -123,13 +123,72 @@ export async function uploadStorageObject(
   const cacheControl = bucket === 'payment-proofs'
     ? 'private, no-store'
     : (options.cacheControl || 'public, max-age=31536000, immutable')
-  await getS3Client().send(new PutObjectCommand({
-    Bucket: getS3Bucket(bucket),
-    Key: objectKey,
-    Body: body,
-    ContentType: options.contentType,
-    CacheControl: cacheControl,
-  }))
+  try {
+    await getS3Client().send(new PutObjectCommand({
+      Bucket: getS3Bucket(bucket),
+      Key: objectKey,
+      Body: body,
+      ContentType: options.contentType,
+      CacheControl: cacheControl,
+    }))
+  } catch (error) {
+    // Log only non-secret response diagnostics. Never log credentials, signed
+    // headers, request bodies, or the full endpoint URL.
+    const details = error as {
+      name?: string
+      message?: string
+      $metadata?: {
+        httpStatusCode?: number
+        requestId?: string
+        extendedRequestId?: string
+        cfId?: string
+        attempts?: number
+        totalRetryDelay?: number
+      }
+      $response?: {
+        statusCode?: number
+        headers?: Record<string, string | undefined>
+        body?: { transformToString?: () => Promise<string> }
+      }
+    }
+    const headers = details.$response?.headers || {}
+    let responseBodyPreview: string | null = null
+    try {
+      // The SDK error response body contains the upstream JSON/XML reason for
+      // failures such as HTTP 404. Read only the response, never the upload body.
+      responseBodyPreview = (await details.$response?.body?.transformToString?.())?.slice(0, 1000) ?? null
+    } catch {
+      responseBodyPreview = 'Unable to read response body'
+    }
+    let endpointHost: string | null = null
+    try {
+      endpointHost = process.env.S3_ENDPOINT
+        ? new URL(process.env.S3_ENDPOINT).host
+        : null
+    } catch {
+      endpointHost = 'invalid-endpoint'
+    }
+
+    console.error('S3 PutObject diagnostic', {
+      bucket,
+      endpointHost,
+      region: process.env.S3_REGION || 'auto',
+      forcePathStyle: process.env.S3_FORCE_PATH_STYLE === 'true',
+      statusCode: details.$metadata?.httpStatusCode ?? details.$response?.statusCode ?? null,
+      requestId: details.$metadata?.requestId ?? headers['x-amz-request-id'] ?? null,
+      extendedRequestId: details.$metadata?.extendedRequestId ?? headers['x-amz-id-2'] ?? null,
+      cfId: details.$metadata?.cfId ?? null,
+      attempts: details.$metadata?.attempts ?? null,
+      totalRetryDelay: details.$metadata?.totalRetryDelay ?? null,
+      responseServer: headers.server ?? null,
+      responseContentType: headers['content-type'] ?? null,
+      responseBucketRegion: headers['x-amz-bucket-region'] ?? null,
+      responseBodyPreview,
+      errorName: details.name ?? 'UnknownError',
+      errorMessage: details.message ?? 'No error message',
+    })
+    throw error
+  }
   return {
     key: objectKey,
     url: bucket === 'payment-proofs' ? null : publicUrl(bucket, objectKey),
