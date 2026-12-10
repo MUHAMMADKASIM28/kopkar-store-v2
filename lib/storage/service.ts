@@ -141,8 +141,6 @@ export async function deleteStorageObject(bucket: StorageBucket, value: string |
   const input = value.trim()
   if (!input) return
   const key = s3ObjectKey(bucket, input)
-  // Legacy Supabase objects are intentionally retained; migrate and verify them
-  // with scripts/migrate-storage-to-s3.mjs before removing the old source.
   if (!key) return
   await getS3Client().send(new DeleteObjectCommand({
     Bucket: getS3Bucket(bucket), Key: key,
