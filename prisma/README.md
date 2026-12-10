@@ -30,9 +30,49 @@ fully express every PostgreSQL feature. Preserve and review separately:
 Do not assume that `prisma db push` alone creates a production-ready database.
 The fresh-install SQL baseline must create and verify all required database objects.
 
+## Prisma migration history
+
+The branch is preparing a **fresh-install baseline** for a new, empty PostgreSQL
+database. The initial migration must contain both:
+
+1. The SQL generated from `prisma/schema.prisma`.
+2. The reviewed PostgreSQL-specific supplement in
+   `database/postgres17/after-prisma.sql` (CHECK constraints, pgcrypto, and
+   application triggers).
+
+Generate the initial migration from the repository root:
+
+```bash
+npm ci
+npm run db:migration:baseline
+```
+
+This creates:
+
+- `prisma/migrations/0_init/migration.sql`
+- `prisma/migrations/migration_lock.toml`
+
+Review the complete SQL before committing it. The generator refuses to overwrite
+an existing `0_init/migration.sql`. Do not edit or regenerate a migration that has
+already been applied to a shared database; create a new migration instead.
+
+After the initial SQL has been reviewed and committed, CI should create a blank
+PostgreSQL 17 database and apply it using `prisma migrate deploy`, then run the
+runtime-role, trigger, and bootstrap checks. Until that generated migration file
+exists and CI validates it, the current CI `db push` test remains only a temporary
+schema validation step, not a migration-history test.
+
+For a new, empty database, `prisma migrate deploy` applies `0_init` normally.
+An existing database is different: it must first be compared with the baseline and
+only then be baselined with `prisma migrate resolve --applied 0_init` if the schema
+matches exactly. **Do not run the baseline generator, `migrate deploy`, or
+`migrate resolve` against the current Supabase database as part of this work.**
+No existing Supabase database or production environment is being changed.
+
 ## Safe development rules
 
-- CI may use `prisma db push` only against its disposable PostgreSQL service.
+- CI may use `prisma db push` only against its disposable PostgreSQL service while
+  the migration baseline is being prepared.
 - Never run `prisma db push`, `prisma migrate deploy`, or unreviewed SQL against
   the current Supabase database.
 - Treat Supabase Production as the current hosted test environment until a separate
@@ -43,13 +83,13 @@ The fresh-install SQL baseline must create and verify all required database obje
 
 ## Fresh-install baseline status
 
-The branch now contains a PostgreSQL 17 fresh-install baseline in
-`database/postgres17/`. It is tested by GitHub Actions against a disposable
-empty PostgreSQL 17 service, including Prisma schema creation, business
+The PostgreSQL 17 SQL supplement in `database/postgres17/` is tested by GitHub
+Actions against a disposable empty PostgreSQL 17 service, including business
 constraints, order identity/status triggers, the restricted runtime role, and
 the one-time first-admin bootstrap.
 
-This CI validation does not modify the current Supabase project and does not
-authorize applying the baseline to an existing database. Use it only for a
-new empty database, then complete provider-specific staging and end-to-end
-smoke tests before any production cutover.
+The Prisma migration history is not complete until the generated
+`prisma/migrations/0_init/migration.sql` has been reviewed, committed, and tested
+through `prisma migrate deploy` in CI. This work does not modify the current
+Supabase project. Complete provider-specific staging, backup/restore, and
+end-to-end smoke tests before any production cutover.
