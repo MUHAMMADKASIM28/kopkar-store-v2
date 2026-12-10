@@ -105,7 +105,7 @@ export default function Home() {
         {!loading &&
           banners.length > 0 &&
           banners.map((b, idx) => {
-            const imgSrc = getSafeImageUrl(b.image_url);
+            const imgSrc = getSafeImageUrl(b.image_url, "banners");
             return (
               <Link
                 href={b.link || "/katalog"}
