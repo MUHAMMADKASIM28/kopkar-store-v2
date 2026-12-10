@@ -1,51 +1,57 @@
-# Storage cutover to S3-compatible storage
+# Storage provider: Supabase temporarily, independent S3 later
 
-The application runtime now uses only the AWS SDK S3-compatible adapter. Supabase
-Storage is not an application runtime dependency. Existing file references may still
-point to legacy Supabase objects until the one-time copy is run.
+The application accesses object storage through the AWS SDK S3-compatible adapter in
+`lib/storage/service.ts`. It does not use the Supabase JavaScript SDK or Supabase
+Storage HTTP client at runtime.
 
-## Required environment
+## Current hosting arrangement
 
-Application runtime:
-- `S3_ENDPOINT`: optional for AWS S3; required for MinIO/R2-compatible endpoints.
-- `S3_REGION`: AWS region, `auto` for Cloudflare R2.
-- `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`.
-- `S3_BUCKET_PRODUCTS`, `S3_BUCKET_BANNERS`, `S3_BUCKET_PAYMENT_PROOFS`.
-- `S3_PUBLIC_URL_PRODUCTS` and `S3_PUBLIC_URL_BANNERS`: public base URL for each
-  bucket (custom domain or public bucket URL, without trailing slash).
-- Keep the payment-proof bucket private; its access is through short-lived signed URLs.
-- `S3_FORCE_PATH_STYLE=true` is commonly needed by MinIO. Use the setting required
-  by your S3-compatible provider.
+Until a VPS or independent object-storage provider is available, keep the files in
+the existing Supabase Storage project by using its S3 protocol endpoint.
 
-One-time migration script only:
-- `SUPABASE_URL`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `DATABASE_URL` pointing at the database that currently stores the references.
+Configure these server-only environment variables:
 
-Do not put the source service-role key in Vercel production environment after the
-one-time migration. It is not needed by the app runtime.
+- `S3_ENDPOINT`: the project's Supabase Storage S3 endpoint, shown in the Supabase
+  Dashboard Storage S3 connection settings.
+- `S3_REGION`: the region shown for the project.
+- `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`: S3 access credentials generated
+  from Supabase Storage S3 settings. Do not use the Supabase `service_role` key here.
+- `S3_BUCKET_PRODUCTS=products`
+- `S3_BUCKET_BANNERS=banners`
+- `S3_BUCKET_PAYMENT_PROOFS=payment-proofs`
+- `S3_PUBLIC_URL_PRODUCTS` and `S3_PUBLIC_URL_BANNERS`: public object URL prefixes
+  for the corresponding public buckets.
+- Keep `payment-proofs` private. The application serves proofs through short-lived
+  signed URLs.
 
-## Migration procedure
-
-1. Configure S3 buckets, credentials, public URLs, and a private payment-proof bucket.
-2. Keep the old Supabase buckets and objects intact.
-3. Pull the migration branch and install dependencies.
-4. Run `npm run storage:migrate:s3` first. This is a dry run and does not change files
-   or database references.
-5. Review the listed reference counts and bucket configuration.
-6. Run `npm run storage:migrate:s3 -- --apply`. The script downloads referenced
-   objects, uploads them under `s3/<old-object-path>`, verifies byte length and
-   SHA-256 metadata, then updates the corresponding database reference.
-7. Check product/banner images and payment-proof signed URLs before removing any
-   source credentials or old buckets.
-8. Keep source Supabase objects for a rollback window. The script never deletes them.
-
-If any object fails to copy or verify, the database reference for that object is not
-updated. Re-run after correcting the error; already migrated `s3/` keys are skipped.
+Create the three buckets in Supabase Storage if they do not already exist. Set
+products and banners to public-read only if that matches the intended storefront
+behavior. Keep payment proofs private. Do not grant broad write access to anon or
+authenticated roles; uploads and deletes must happen server-side through the S3
+credentials.
 
 ## Database provider
 
-This storage cutover does not migrate PostgreSQL. The app uses Prisma and can connect
-to any compatible PostgreSQL instance through `DATABASE_URL`; the current value may
-still point to Supabase PostgreSQL. Moving to a VPS is a separate backup/restore and
-connection cutover.
+The application uses Prisma through `DATABASE_URL`. For now, this may point to the
+existing Supabase PostgreSQL database. Use the connection details from the Supabase
+Dashboard and prefer its connection pooler for serverless deployments when suitable.
+
+Supabase Auth, Supabase JS/SSR clients, and Supabase Realtime are not required by the
+application runtime in this branch. Keep database network access and credentials
+server-side only.
+
+## Later move to VPS / independent storage
+
+When the VPS is ready:
+
+1. Provision PostgreSQL 17 and an independent S3-compatible provider (for example
+   Cloudflare R2, MinIO, or AWS S3).
+2. Create the required buckets and access credentials on the new provider.
+3. Replace `DATABASE_URL` and the `S3_*` environment variables.
+4. Run the separately reviewed fresh-install database baseline and application tests.
+5. Verify uploads, public product/banner images, private proof uploads, signed URLs,
+   and deletes before switching production traffic.
+
+The application service interfaces should remain unchanged. No legacy object copy,
+old-data compatibility work, or deletion of the current Supabase files is required
+for the present test-data environment.
