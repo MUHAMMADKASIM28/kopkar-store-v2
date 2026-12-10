@@ -131,4 +131,43 @@ $$;
 ALTER TABLE public.order_status_log
 DROP CONSTRAINT audit_ci_reject_cancelled_status;
 
+
+-- Verified member identity must be copied from the database relation, not caller input.
+INSERT INTO public.members (id, no_anggota, nama, email, sap, nik)
+VALUES (
+  '00000000-0000-4000-8000-000000000101',
+  'AUDIT-CI-MEMBER',
+  'Anggota Audit CI',
+  'audit-ci@example.invalid',
+  'SAP-AUDIT-CI',
+  'NIK-AUDIT-CI'
+);
+
+INSERT INTO public.orders (
+  order_no, member_id, user_name, user_email, member_no, sap, nik,
+  fulfillment_type, payment_method, payment_status, fulfillment_status,
+  subtotal, total
+) VALUES (
+  'AUDIT-CI-MEMBER-IDENTITY',
+  '00000000-0000-4000-8000-000000000101',
+  '   ', NULL, NULL, NULL, NULL,
+  'pickup', 'qris', 'unpaid', 'pending', 0, 0
+);
+
+DO $
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM public.orders
+    WHERE order_no = 'AUDIT-CI-MEMBER-IDENTITY'
+      AND user_name = 'Anggota Audit CI'
+      AND user_email = 'audit-ci@example.invalid'
+      AND member_no = 'AUDIT-CI-MEMBER'
+      AND sap = 'SAP-AUDIT-CI'
+      AND nik = 'NIK-AUDIT-CI'
+  ) THEN
+    RAISE EXCEPTION 'Order member identity was not copied from the members table';
+  END IF;
+END;
+$;
+
 ROLLBACK;
