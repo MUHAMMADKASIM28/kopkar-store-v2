@@ -41,14 +41,15 @@ The fresh-install SQL baseline must create and verify all required database obje
 - Use a least-privileged application database role rather than a PostgreSQL
   superuser for runtime connections.
 
-## Fresh-install baseline work still required
+## Fresh-install baseline status
 
-1. Define a canonical PostgreSQL 17 schema baseline for a completely empty database.
-2. Include required extensions, tables, constraints, indexes, triggers, and grants.
-3. Remove dependencies on Supabase-managed schemas such as `auth` and
-   `realtime` from the standalone baseline.
-4. Ensure the Prisma schema and SQL baseline agree.
-5. Test the baseline from an empty disposable PostgreSQL 17 database.
-6. Run end-to-end business and security tests before declaring the branch deployable.
+The branch now contains a PostgreSQL 17 fresh-install baseline in
+`database/postgres17/`. It is tested by GitHub Actions against a disposable
+empty PostgreSQL 17 service, including Prisma schema creation, business
+constraints, order identity/status triggers, the restricted runtime role, and
+the one-time first-admin bootstrap.
 
-No production database changes are authorized by this document.
+This CI validation does not modify the current Supabase project and does not
+authorize applying the baseline to an existing database. Use it only for a
+new empty database, then complete provider-specific staging and end-to-end
+smoke tests before any production cutover.
