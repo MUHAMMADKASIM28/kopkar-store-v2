@@ -4,7 +4,7 @@ import { verifyAppJwt } from '@/lib/auth/jwt'
 export function proxy(request: NextRequest) {
   const pathname = request.nextUrl.pathname
   const isAdminRoute = pathname.startsWith('/admin')
-  const isCustomerProtectedRoute = ['/keranjang', '/checkout', '/pesanan', '/profil']
+  const isCustomerProtectedRoute = ['/keranjang', '/checkout', '/pesanan', '/profil', '/pembayaran']
     .some(route => pathname.startsWith(route))
 
   const adminToken = request.cookies.get('admin_session')?.value
