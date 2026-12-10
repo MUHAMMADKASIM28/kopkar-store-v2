@@ -11,6 +11,7 @@
     "prisma:generate": "prisma generate",
     "postinstall": "prisma generate",
     "db:check": "node scripts/check-db-connection.mjs",
+    "db:migration:baseline": "node scripts/generate-prisma-baseline.mjs",
     "storage:migrate:s3": "node scripts/migrate-storage-to-s3.mjs",
     "storage:audit:s3-prefix": "node scripts/audit-s3-prefix.mjs",
     "storage:relocate:s3-prefix": "node scripts/relocate-s3-prefix.mjs",
