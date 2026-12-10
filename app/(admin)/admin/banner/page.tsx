@@ -200,7 +200,7 @@ export default function AdminBanners() {
       image_url: b.image_url || "",
     });
     setImageFile(null);
-    setPreviewUrl(getSafeImageUrl(b.image_url));
+    setPreviewUrl(getSafeImageUrl(b.image_url, "banners"));
 
     if (b.link && String(b.link).includes("/produk/")) {
       setTargetType("Produk");
@@ -287,7 +287,7 @@ export default function AdminBanners() {
                   </tr>
                 ) : (
                   banners.map((b) => {
-                    const safeImg = getSafeImageUrl(b.image_url);
+                    const safeImg = getSafeImageUrl(b.image_url, "banners");
                     return (
                       <tr key={b.id} className="border-b border-gray-50 hover:bg-gray-50">
                         <td className="p-4">
