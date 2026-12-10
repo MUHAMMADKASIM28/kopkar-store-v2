@@ -22,8 +22,9 @@ the relational schema. It is intended for a **new, empty PostgreSQL 17 database*
 4. Apply the Prisma schema to the empty database with
    `npx prisma db push`.
 5. Apply `database/postgres17/after-prisma.sql` using a database owner/admin
-   connection. It installs portable triggers for verified member identity
-   snapshots and order status history.
+   connection. It provisions `pgcrypto` in the `extensions` schema, applies
+   business constraints, and installs portable triggers for verified member
+   identity snapshots and order status history.
 6. Run the validation checks in the GitHub Actions workflow.
 
 Prisma is the source of truth for tables, columns, foreign keys, and indexes
@@ -38,12 +39,11 @@ dependencies, `auth.uid()` policies, Supabase Auth foreign keys, or
 Keep all application database access server-side and use a least-privileged
 runtime role.
 
-The app currently uses PostgreSQL extensions for password-hash verification.
-Before declaring a VPS install ready, provision `pgcrypto` in a schema that
-matches the application's qualified references (currently
-`extensions.crypt` / `extensions.gen_salt`) and validate the admin login
-flow against a disposable PostgreSQL 17 instance. Do not assume the extension
-is in `public`.
+The admin password verifier calls `extensions.crypt` and `extensions.gen_salt`.
+The baseline installs `pgcrypto` in the `extensions` schema. The runtime
+application role must have `USAGE` on that schema and `EXECUTE` on the required
+functions. Keep extension functions schema-qualified; do not assume `pgcrypto`
+is installed in `public`.
 
 ## Safety
 
