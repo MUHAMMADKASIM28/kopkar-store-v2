@@ -14,8 +14,8 @@ the relational schema. It is intended for a **new, empty PostgreSQL 17 database*
 
 ## Fresh database provisioning (future VPS or disposable CI)
 
-1. Create an empty PostgreSQL 17 database and a dedicated application login.
-   Do not use the PostgreSQL superuser as the application's runtime role.
+1. Create an empty PostgreSQL 17 database. Keep the database owner/deployer
+   account separate from the application runtime login.
 2. Set `DATABASE_URL` to that database.
 3. Install locked dependencies and generate the Prisma client:
    `npm ci`, then `npx prisma generate`.
