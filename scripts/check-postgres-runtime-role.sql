@@ -22,11 +22,41 @@ BEGIN
     RAISE EXCEPTION 'Runtime role has excessive database privileges';
   END IF;
 
+  IF EXISTS (
+    SELECT 1 FROM pg_auth_members
+    WHERE member = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+  ) THEN
+    RAISE EXCEPTION 'Runtime role must not inherit or assume another database role';
+  END IF;
+
   v_hash := extensions.crypt('runtime-ci-check', extensions.gen_salt('bf', 4));
   IF extensions.crypt('runtime-ci-check', v_hash) <> v_hash THEN
     RAISE EXCEPTION 'Runtime role cannot verify password hashes';
   END IF;
 END;
 $runtime$;
+
+-- Exercise the actual order triggers under the application role, not just grants.
+BEGIN;
+SELECT set_config('app.actor', 'runtime:ci-test', true);
+INSERT INTO public.orders (
+  order_no, fulfillment_type, payment_method, payment_status,
+  fulfillment_status, subtotal, total
+) VALUES (
+  'RUNTIME-CI-ORDER', 'pickup', 'tunai', 'unpaid', 'pending', 0, 0
+);
+UPDATE public.orders
+SET fulfillment_status = 'processing'
+WHERE order_no = 'RUNTIME-CI-ORDER';
+
+DO $trigger$
+BEGIN
+  IF (SELECT count(*) FROM public.order_status_log
+      WHERE order_no = 'RUNTIME-CI-ORDER') <> 3 THEN
+    RAISE EXCEPTION 'Runtime role could not execute the order status audit trigger';
+  END IF;
+END;
+$trigger$;
+ROLLBACK;
 
 RESET ROLE;
