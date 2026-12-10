@@ -29,7 +29,13 @@ the relational schema. It is intended for a **new, empty PostgreSQL 17 database*
    then set the `kopkar_app` password interactively with `psql`'s `\password`
    command. Use the `kopkar_app` connection string for Vercel's runtime
    `DATABASE_URL`; keep the owner/deployer URL out of application runtime.
-7. Run the validation checks in the GitHub Actions workflow.
+7. Create the first administrator once using `npm run admin:bootstrap` with
+   `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_NAME`, and
+   `BOOTSTRAP_ADMIN_PASSWORD` set only in the terminal environment. Use a
+   unique password of at least 16 characters. The command refuses to run if
+   an admin already exists and stores only a bcrypt hash. Remove those
+   temporary environment variables after it succeeds.
+8. Run the validation checks in the GitHub Actions workflow.
 
 Prisma is the source of truth for tables, columns, foreign keys, and indexes
 represented in `prisma/schema.prisma`. The SQL supplement is the source of
