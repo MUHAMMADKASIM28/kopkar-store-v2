@@ -26,7 +26,7 @@ the relational schema. It is intended for a **new, empty PostgreSQL 17 database*
    business constraints, and installs portable triggers for verified member
    identity snapshots and order status history.
 6. Run `database/postgres17/runtime-role.sql` as the same deployment owner,
-   then set the `kopkar_app` password interactively with `psql`'s `\\password`
+   then set the `kopkar_app` password interactively with `psql`'s `\password`
    command. Use the `kopkar_app` connection string for Vercel's runtime
    `DATABASE_URL`; keep the owner/deployer URL out of application runtime.
 7. Run the validation checks in the GitHub Actions workflow.
@@ -75,7 +75,7 @@ The `database/postgres17/runtime-role.sql` script creates the dedicated
 `kopkar_app` login, grants only application table/sequence access and the
 required `pgcrypto` functions, and configures default privileges for future
 objects created by the same deployment owner. Set its password out-of-band
-using `psql`'s `\\password kopkar_app` command (or your provider's secret
+using `psql`'s `\password kopkar_app` command (or your provider's secret
 manager); never put it in Git. Use this role's connection string for Vercel's
 runtime `DATABASE_URL`.
 
