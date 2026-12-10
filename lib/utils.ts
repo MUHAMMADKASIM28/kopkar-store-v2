@@ -17,7 +17,7 @@ export const getSafeImageUrl = (
   if (!supabaseUrl) return "";
 
   let objectPath = safeUrl.replace(/^\/+/, "");
-  if (objectPath.startsWith(\`\${bucket}/\`)) {
+  if (objectPath.startsWith(bucket + "/")) {
     objectPath = objectPath.slice(bucket.length + 1);
   }
 
@@ -30,5 +30,5 @@ export const getSafeImageUrl = (
   }
 
   const encodedPath = segments.map(encodeURIComponent).join("/");
-  return \`\${supabaseUrl}/storage/v1/object/public/\${bucket}/\${encodedPath}\`;
+  return supabaseUrl + "/storage/v1/object/public/" + bucket + "/" + encodedPath;
 };
