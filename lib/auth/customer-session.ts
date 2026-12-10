@@ -20,19 +20,18 @@ export async function getCustomerSession(): Promise<CustomerSession | null> {
   if (!token || token.length > 4096) return null
 
   const claims = verifyAppJwt(token, 'kopkar-customer')
-  const isLegacyToken = !claims && /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(token)
-  if ((!claims || claims.role !== 'customer') && !isLegacyToken) {
+  if (!claims || claims.role !== 'customer') {
     cookieStore.delete('customer_session')
     return null
   }
 
-  const lookupToken = claims ? createHash('sha256').update(token).digest('hex') : token
+  const lookupToken = createHash('sha256').update(token).digest('hex')
   const session = await prisma.session.findUnique({
     where: { token: lookupToken },
     select: { token: true, memberId: true, expiresAt: true, lastActivity: true },
   })
 
-  if (!session || (claims && session.memberId !== claims.sub)) {
+  if (!session || session.memberId !== claims.sub) {
     cookieStore.delete('customer_session')
     return null
   }
