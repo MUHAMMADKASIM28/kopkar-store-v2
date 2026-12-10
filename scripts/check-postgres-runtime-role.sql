@@ -22,6 +22,18 @@ BEGIN
     RAISE EXCEPTION 'Runtime role cannot use extensions schema';
   END IF;
 
+  IF has_schema_privilege(current_user, 'public', 'CREATE') THEN
+    RAISE EXCEPTION 'Runtime role must not create objects in the public schema';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1 FROM pg_database
+    WHERE datname = current_database()
+      AND datdba = (SELECT oid FROM pg_roles WHERE rolname = current_user)
+  ) THEN
+    RAISE EXCEPTION 'Runtime role must not own the application database';
+  END IF;
+
   IF (SELECT rolsuper OR rolcreatedb OR rolcreaterole OR rolreplication OR rolbypassrls OR rolinherit
         FROM pg_roles WHERE rolname = current_user) THEN
     RAISE EXCEPTION 'Runtime role has excessive database privileges';
