@@ -97,6 +97,13 @@ jobs:
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/postgres17/after-prisma.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/postgres17/runtime-role.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/check-postgres-runtime-role.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "ALTER ROLE kopkar_app PASSWORD 'ci-only-password';"
+          DATABASE_URL="postgresql://kopkar_app:ci-only-password@127.0.0.1:5432/kopkar_store" BOOTSTRAP_ADMIN_EMAIL="ci-admin@example.invalid" BOOTSTRAP_ADMIN_NAME="CI Admin" BOOTSTRAP_ADMIN_PASSWORD="ci-bootstrap-password-123456" npm run admin:bootstrap
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/check-bootstrap-admin.sql
+          if DATABASE_URL="postgresql://kopkar_app:ci-only-password@127.0.0.1:5432/kopkar_store" BOOTSTRAP_ADMIN_EMAIL="second-admin@example.invalid" BOOTSTRAP_ADMIN_NAME="Second Admin" BOOTSTRAP_ADMIN_PASSWORD="ci-bootstrap-password-654321" npm run admin:bootstrap; then
+            echo "Second bootstrap unexpectedly succeeded"
+            exit 1
+          fi
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/check-order-status-audit.sql
 
       - name: Generate Prisma Client
