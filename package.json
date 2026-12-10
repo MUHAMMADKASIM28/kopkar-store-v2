@@ -15,7 +15,8 @@
     "storage:audit:s3-prefix": "node scripts/audit-s3-prefix.mjs",
     "storage:relocate:s3-prefix": "node scripts/relocate-s3-prefix.mjs",
     "storage:audit:legacy-s3": "node scripts/audit-legacy-s3-objects.mjs",
-    "storage:cleanup:legacy-s3": "node scripts/cleanup-legacy-s3-objects.mjs"
+    "storage:cleanup:legacy-s3": "node scripts/cleanup-legacy-s3-objects.mjs",
+    "admin:bootstrap": "node scripts/bootstrap-admin.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
