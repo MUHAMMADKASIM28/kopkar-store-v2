@@ -19,6 +19,8 @@ END;
 $database_grant$;
 GRANT USAGE ON SCHEMA public, extensions TO kopkar_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO kopkar_app;
+-- Status history is append-only for the application runtime.
+REVOKE UPDATE, DELETE ON public.order_status_log FROM kopkar_app;
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO kopkar_app;
 GRANT EXECUTE ON FUNCTION extensions.crypt(text, text) TO kopkar_app;
 GRANT EXECUTE ON FUNCTION extensions.gen_salt(text, integer) TO kopkar_app;
