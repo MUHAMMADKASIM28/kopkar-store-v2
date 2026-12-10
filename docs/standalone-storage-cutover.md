@@ -1,7 +1,9 @@
 # Storage provider: Supabase temporarily, independent S3 later
 
 The application accesses object storage through the AWS SDK S3-compatible adapter in
-`lib/storage/service.ts`. It does not use the Supabase JavaScript SDK or Supabase
+`lib/storage/service.ts`. Database records store bucket-relative object keys; public
+URLs are generated from `S3_PUBLIC_URL_*`, while private payment proofs use short-lived
+signed URLs. The application does not use the Supabase JavaScript SDK or Supabase
 Storage HTTP client at runtime.
 
 ## Current hosting arrangement
@@ -55,6 +57,8 @@ When the VPS is ready:
 5. Verify uploads, public product/banner images, private proof uploads, signed URLs,
    and deletes before switching production traffic.
 
-The application service interfaces should remain unchanged. No legacy object copy,
-old-data compatibility work, or deletion of the current Supabase files is required
-for the present test-data environment.
+The application service interfaces should remain unchanged. This branch deliberately
+does not support legacy Supabase URL references or raw UUID session cookies: the
+current records and files are test data, and a clean deployment should store only
+bucket-relative object keys and signed application JWT sessions. Start a fresh test
+dataset or upload files again after configuring the S3-compatible buckets.
