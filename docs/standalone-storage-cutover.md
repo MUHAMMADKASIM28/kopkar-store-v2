@@ -11,8 +11,8 @@ the existing Supabase Storage project by using its S3 protocol endpoint.
 
 Configure these server-only environment variables:
 
-- `S3_ENDPOINT`: the project's Supabase Storage S3 endpoint, shown in the Supabase
-  Dashboard Storage S3 connection settings.
+- `S3_ENDPOINT`: the direct Storage hostname endpoint shown in the Supabase Dashboard Storage S3
+  connection settings (normally `https://YOUR_PROJECT_REF.storage.supabase.co/storage/v1/s3`).
 - `S3_REGION`: the region shown for the project.
 - `S3_ACCESS_KEY_ID` and `S3_SECRET_ACCESS_KEY`: S3 access credentials generated
   from Supabase Storage S3 settings. Do not use the Supabase `service_role` key here.
@@ -23,6 +23,9 @@ Configure these server-only environment variables:
   for the corresponding public buckets.
 - Keep `payment-proofs` private. The application serves proofs through short-lived
   signed URLs.
+
+Set `S3_FORCE_PATH_STYLE=true` for Supabase Storage S3, as required by its S3 client
+configuration. Use the direct `*.storage.supabase.co` hostname where available.
 
 Create the three buckets in Supabase Storage if they do not already exist. Set
 products and banners to public-read only if that matches the intended storefront
