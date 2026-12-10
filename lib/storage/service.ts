@@ -163,7 +163,7 @@ export async function createStorageDownloadUrl(
   expiresInSeconds = 300,
 ): Promise<string | null> {
   const key = s3ObjectKey(bucket, value)
-  if (!key) return isTrustedStorageUrl(value) ? value : null
+  if (!key) return null
   return signedUrlForKey(bucket, key, expiresInSeconds)
 }
 
@@ -176,8 +176,6 @@ export function getPublicStorageUrl(
   if (!input) return null
   const key = s3ObjectKey(bucket, input)
   if (key) return publicUrl(bucket, key)
-  // Keep legacy public links readable until the one-time copy script updates DB references.
-  if (isTrustedStorageUrl(input)) return input
   return null
 }
 
