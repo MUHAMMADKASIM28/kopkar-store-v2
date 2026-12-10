@@ -13,6 +13,11 @@ BEGIN
     RAISE EXCEPTION 'Runtime role is missing required application table privileges';
   END IF;
 
+  IF has_table_privilege(current_user, 'public.order_status_log', 'UPDATE')
+     OR has_table_privilege(current_user, 'public.order_status_log', 'DELETE') THEN
+    RAISE EXCEPTION 'Runtime role must not update or delete order status audit history';
+  END IF;
+
   IF NOT has_schema_privilege(current_user, 'extensions', 'USAGE') THEN
     RAISE EXCEPTION 'Runtime role cannot use extensions schema';
   END IF;
