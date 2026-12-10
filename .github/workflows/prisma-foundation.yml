@@ -95,6 +95,8 @@ jobs:
       - name: Apply portable PostgreSQL 17 trigger baseline and verify audit behavior
         run: |
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/postgres17/after-prisma.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/postgres17/runtime-role.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/check-postgres-runtime-role.sql
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/check-order-status-audit.sql
 
       - name: Generate Prisma Client
