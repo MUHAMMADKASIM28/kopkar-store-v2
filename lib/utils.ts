@@ -13,11 +13,11 @@ export const getSafeImageUrl = (
   }
 
   // Older records store only the object filename instead of its public URL.
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\\/+$/, "");
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/+$/, "");
   if (!supabaseUrl) return "";
 
-  let objectPath = safeUrl.replace(/^\\/+/, "");
-  if (objectPath.startsWith(`${bucket}/`)) {
+  let objectPath = safeUrl.replace(/^\/+/, "");
+  if (objectPath.startsWith(\`\${bucket}/\`)) {
     objectPath = objectPath.slice(bucket.length + 1);
   }
 
@@ -30,5 +30,5 @@ export const getSafeImageUrl = (
   }
 
   const encodedPath = segments.map(encodeURIComponent).join("/");
-  return `${supabaseUrl}/storage/v1/object/public/${bucket}/${encodedPath}`;
+  return \`\${supabaseUrl}/storage/v1/object/public/\${bucket}/\${encodedPath}\`;
 };
