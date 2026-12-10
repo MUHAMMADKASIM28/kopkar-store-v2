@@ -25,7 +25,7 @@ KOPKAR_JWT_SECRET=PASTE_A_NEW_RANDOM_SECRET_HERE
 
 ## Authentication migration
 
-- Existing Admin bcrypt password hashes are copied into the server-only `admin_credentials` table. The existing Admin passwords remain usable after the secret is configured.
+- Admin passwords are stored as bcrypt hashes in the server-only `admin_credentials` table; plaintext passwords are never stored.
 - New Admin accounts are created without Supabase Auth.
 - Customer login issues a signed JWT and stores only its SHA-256 digest in the existing server-only `sessions` table.
 - Customer sessions require signed application JWTs; legacy raw UUID cookies are not accepted.
