@@ -154,7 +154,7 @@ INSERT INTO public.orders (
   'pickup', 'qris', 'unpaid', 'pending', 0, 0
 );
 
-DO $
+DO $identity$
 BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.orders
@@ -168,6 +168,6 @@ BEGIN
     RAISE EXCEPTION 'Order member identity was not copied from the members table';
   END IF;
 END;
-$;
+$identity$;
 
 ROLLBACK;
