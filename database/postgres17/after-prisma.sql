@@ -1,3 +1,51 @@
+-- PostgreSQL 17 extension used by the standalone admin password verifier.
+-- Keep it schema-qualified; runtime credentials must never be exposed to browsers.
+CREATE SCHEMA IF NOT EXISTS extensions;
+CREATE EXTENSION IF NOT EXISTS pgcrypto WITH SCHEMA extensions;
+
+-- Prisma models describe columns and relations, but these business invariants
+-- are intentionally kept explicit in SQL so they survive fresh provisioning.
+DO $constraints$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'products_price_nonnegative_check' AND conrelid = 'public.products'::regclass) THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_price_nonnegative_check CHECK (price >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'products_stock_nonnegative_check' AND conrelid = 'public.products'::regclass) THEN
+    ALTER TABLE public.products ADD CONSTRAINT products_stock_nonnegative_check CHECK (stock >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'discounts_type_check' AND conrelid = 'public.discounts'::regclass) THEN
+    ALTER TABLE public.discounts ADD CONSTRAINT discounts_type_check CHECK (type IN ('percent', 'fixed'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'discounts_value_check' AND conrelid = 'public.discounts'::regclass) THEN
+    ALTER TABLE public.discounts ADD CONSTRAINT discounts_value_check CHECK (value > 0 AND (type <> 'percent' OR value <= 100));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'discounts_scope_check' AND conrelid = 'public.discounts'::regclass) THEN
+    ALTER TABLE public.discounts ADD CONSTRAINT discounts_scope_check CHECK (scope IN ('all', 'selected_products'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'discounts_date_range_check' AND conrelid = 'public.discounts'::regclass) THEN
+    ALTER TABLE public.discounts ADD CONSTRAINT discounts_date_range_check CHECK (start_date IS NULL OR end_date IS NULL OR start_date <= end_date);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_fulfillment_type_check' AND conrelid = 'public.orders'::regclass) THEN
+    ALTER TABLE public.orders ADD CONSTRAINT orders_fulfillment_type_check CHECK (fulfillment_type IN ('delivery', 'pickup', 'store'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_payment_method_check' AND conrelid = 'public.orders'::regclass) THEN
+    ALTER TABLE public.orders ADD CONSTRAINT orders_payment_method_check CHECK (payment_method IN ('tunai', 'qris', 'kopocket', 'kredit'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_payment_status_check' AND conrelid = 'public.orders'::regclass) THEN
+    ALTER TABLE public.orders ADD CONSTRAINT orders_payment_status_check CHECK (payment_status IN ('unpaid', 'cod_pending', 'pending_verification', 'paid', 'rejected'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_fulfillment_status_check' AND conrelid = 'public.orders'::regclass) THEN
+    ALTER TABLE public.orders ADD CONSTRAINT orders_fulfillment_status_check CHECK (fulfillment_status IN ('pending', 'processing', 'shipped', 'completed', 'cancelled'));
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'orders_amounts_nonnegative_check' AND conrelid = 'public.orders'::regclass) THEN
+    ALTER TABLE public.orders ADD CONSTRAINT orders_amounts_nonnegative_check CHECK (subtotal >= 0 AND discount_amount >= 0 AND total >= 0);
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'order_items_amounts_check' AND conrelid = 'public.order_items'::regclass) THEN
+    ALTER TABLE public.order_items ADD CONSTRAINT order_items_amounts_check CHECK (price >= 0 AND qty > 0 AND subtotal >= 0 AND discount_amount >= 0);
+  END IF;
+END;
+$constraints$;
+
 -- Portable PostgreSQL 17 objects required after Prisma creates the application schema.
 -- Safe for a fresh, empty database. Never run against a production database as a
 -- substitute for a reviewed migration.
