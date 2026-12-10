@@ -11,34 +11,30 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner'
 export type StorageBucket = 'products' | 'banners' | 'payment-proofs'
 type UploadOptions = { contentType: string; cacheControl?: string }
 
-// Accept legacy absolute URLs only from explicitly configured storage providers.
-// This prevents arbitrary database or form URLs from becoming trusted image sources.
+// Only accept public object URLs that belong to a configured bucket prefix.
+// URLs are normalized back to bucket-relative keys before being stored or used.
 export function isTrustedStorageUrl(value: string): boolean {
-  let candidate: URL
-  try {
-    candidate = new URL(value)
-  } catch {
-    return false
-  }
-  if (candidate.protocol !== 'https:' || candidate.username || candidate.password) return false
-
-  const allowedOrigins = new Set<string>()
   for (const configured of [
     process.env.S3_PUBLIC_URL_PRODUCTS,
     process.env.S3_PUBLIC_URL_BANNERS,
-    process.env.S3_ENDPOINT,
-    process.env.SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
   ]) {
     if (!configured) continue
     try {
-      const url = new URL(configured)
-      if (url.protocol === 'https:') allowedOrigins.add(url.origin)
+      const base = new URL(configured)
+      const candidate = new URL(value)
+      if (
+        base.protocol === 'https:' &&
+        candidate.protocol === 'https:' &&
+        !candidate.username && !candidate.password &&
+        !candidate.search && !candidate.hash &&
+        candidate.origin === base.origin &&
+        candidate.pathname.startsWith(base.pathname.replace(/\\/$/, '') + '/')
+      ) return true
     } catch {
       // Ignore malformed optional provider configuration.
     }
   }
-  return allowedOrigins.has(candidate.origin)
+  return false
 }
 
 let s3Client: S3Client | null = null
@@ -83,24 +79,32 @@ function isSafeObjectKey(value: string): boolean {
 }
 
 function s3ObjectKey(bucket: StorageBucket, value: string): string | null {
-  // Keep compatibility with objects uploaded before the prefix was removed.
-  if (value.startsWith('s3/')) return isSafeObjectKey(value) ? value : null
-
   const publicBase = process.env[`S3_PUBLIC_URL_${bucket.replace(/-/g, '_').toUpperCase()}`]
-  const normalizedBase = publicBase?.replace(/\/$/, '')
-  if (normalizedBase && value.startsWith(normalizedBase + '/')) {
+  if (publicBase && /^https:\/\//i.test(value)) {
     try {
-      const encodedKey = value.slice(normalizedBase.length + 1)
-      const key = encodedKey.split('/').map(segment => decodeURIComponent(segment)).join('/')
-      return isSafeObjectKey(key) ? key : null
+      const base = new URL(publicBase)
+      const candidate = new URL(value)
+      const basePath = base.pathname.replace(/\\/$/, '')
+      if (
+        base.protocol === 'https:' &&
+        candidate.protocol === 'https:' &&
+        !candidate.username && !candidate.password &&
+        !candidate.search && !candidate.hash &&
+        candidate.origin === base.origin &&
+        candidate.pathname.startsWith(basePath + '/')
+      ) {
+        const encodedKey = candidate.pathname.slice(basePath.length + 1)
+        const key = encodedKey.split('/').map(segment => decodeURIComponent(segment)).join('/')
+        return isSafeObjectKey(key) ? key : null
+      }
     } catch {
       return null
     }
+    return null
   }
 
-  // New database references store the bucket-relative object key directly.
-  // Do not reinterpret unrelated absolute URLs as object keys.
-  if (/^https?:\/\//i.test(value)) return null
+  // New database references contain only bucket-relative object keys.
+  if (/^https?:\\/\\//i.test(value)) return null
   return isSafeObjectKey(value) ? value : null
 }
 
@@ -126,7 +130,7 @@ export async function uploadStorageObject(
   options: UploadOptions,
 ): Promise<{ key: string; url: string | null }> {
   const normalizedKey = key.replace(/^\/+/, '')
-  if (!isSafeObjectKey(normalizedKey) || normalizedKey.startsWith('s3/')) {
+  if (!isSafeObjectKey(normalizedKey)) {
     throw new Error('Object key Storage tidak valid.')
   }
   // Store objects directly at the bucket root; no synthetic "s3/" folder.
@@ -171,7 +175,7 @@ export async function createStorageDownloadUrlForObjectKey(
   key: string,
   expiresInSeconds = 300,
 ): Promise<string | null> {
-  // This explicit-key entry point is for trusted, validated legacy object paths.
+  // This explicit-key entry point accepts validated bucket-relative object keys.
   if (!isSafeObjectKey(key)) return null
   return signedUrlForKey(bucket, key, expiresInSeconds)
 }
